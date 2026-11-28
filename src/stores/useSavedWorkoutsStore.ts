@@ -80,7 +80,7 @@ export const useSavedWorkoutsStore = create<SavedWorkoutsState>()(
     {
       name: 'saved-workouts-storage',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 5,
+      version: 6,
       migrate: (persistedState, version) => {
         const state = persistedState as Pick<SavedWorkoutsState, 'savedWorkouts'>;
 
@@ -133,6 +133,13 @@ export const useSavedWorkoutsStore = create<SavedWorkoutsState>()(
             .filter(workout => !savedWorkouts.some(saved => saved.workout.id === workout.id))
             .map(workout => ({ workout, savedAt: workout.createdAt }));
           savedWorkouts = [...additions, ...savedWorkouts];
+        }
+
+        if (version < 6) {
+          savedWorkouts = savedWorkouts.map(saved => {
+            const workout = HANGBOARD_BOOKMARKS.find(item => item.id === saved.workout.id);
+            return workout ? { ...saved, workout } : saved;
+          });
         }
 
         return { ...state, savedWorkouts };
