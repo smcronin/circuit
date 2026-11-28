@@ -1,6 +1,8 @@
 import type { GeneratedWorkout } from '@/types/workout';
+import { HANGBOARD_BOOKMARKS } from './hangboardBookmarks';
 
 export const STARTER_SAVED_WORKOUTS: GeneratedWorkout[] = [
+  ...HANGBOARD_BOOKMARKS,
   // General-to-specific preparation, followed by progressively easier-to-harder climbing:
   // https://entralpi.com/help/train/plan-your-training/warm-up-routine
   // https://www.mendcolorado.com/physical-therapy-blog/2026/2/23/the-most-effective-warm-up-for-rock-climbing/

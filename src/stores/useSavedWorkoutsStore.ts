@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { STARTER_SAVED_WORKOUTS } from '@/data/starterSavedWorkouts';
+import { HANGBOARD_BOOKMARKS } from '@/data/hangboardBookmarks';
 import type { GeneratedWorkout } from '@/types/workout';
 
 export interface SavedWorkout {
@@ -79,7 +80,7 @@ export const useSavedWorkoutsStore = create<SavedWorkoutsState>()(
     {
       name: 'saved-workouts-storage',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 4,
+      version: 5,
       migrate: (persistedState, version) => {
         const state = persistedState as Pick<SavedWorkoutsState, 'savedWorkouts'>;
 
@@ -125,6 +126,13 @@ export const useSavedWorkoutsStore = create<SavedWorkoutsState>()(
           if (!hasClimbingWarmup) {
             savedWorkouts = [climbingWarmupWorkout, ...savedWorkouts];
           }
+        }
+
+        if (version < 5) {
+          const additions = HANGBOARD_BOOKMARKS
+            .filter(workout => !savedWorkouts.some(saved => saved.workout.id === workout.id))
+            .map(workout => ({ workout, savedAt: workout.createdAt }));
+          savedWorkouts = [...additions, ...savedWorkouts];
         }
 
         return { ...state, savedWorkouts };
