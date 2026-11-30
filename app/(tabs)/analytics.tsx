@@ -385,7 +385,7 @@ export default function AnalyticsScreen() {
   const profile = useUserStore((state) => state.profile);
   const updateProfile = useUserStore((state) => state.updateProfile);
 
-  const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [currentMonth, setCurrentMonth] = useState<Date | null>(null);
   const [showWeightModal, setShowWeightModal] = useState(false);
   const [newWeight, setNewWeight] = useState('');
   const [showFullWeightHistory, setShowFullWeightHistory] = useState(false);
@@ -400,18 +400,23 @@ export default function AnalyticsScreen() {
   const [showGoalWeightModal, setShowGoalWeightModal] = useState(false);
   const [newGoalWeight, setNewGoalWeight] = useState('');
   const [showMuscleBreakdown, setShowMuscleBreakdown] = useState(false);
-  const [weightDayKey, setWeightDayKey] = useState(() => getLocalDateString(new Date()));
+  const [weightDayKey, setWeightDayKey] = useState<string | null>(null);
 
   const weightUnit = profile?.weightUnit || 'lbs';
   const weightsByDay = useMemo(() => dailyWeights(weightEntries, weightUnit), [weightEntries, weightUnit]);
-  const sevenDay = useMemo(() => weeklyWeightTrend(weightsByDay, weightDayKey), [weightsByDay, weightDayKey]);
-  const weightPhase = getWeightPhaseGuidance(weightDayKey);
+  const sevenDay = useMemo(
+    () => weightDayKey ? weeklyWeightTrend(weightsByDay, weightDayKey) : null,
+    [weightsByDay, weightDayKey]
+  );
+  const weightPhase = weightDayKey ? getWeightPhaseGuidance(weightDayKey) : undefined;
 
   useEffect(() => {
     let timeout: ReturnType<typeof setTimeout>;
     const refreshLocalDay = () => {
       const now = new Date();
       setWeightDayKey(getLocalDateString(now));
+      // The export can pre-render this page months before a visit.
+      setCurrentMonth(month => month ?? now);
       const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
       timeout = setTimeout(refreshLocalDay, tomorrow.getTime() - now.getTime());
     };
@@ -462,6 +467,7 @@ export default function AnalyticsScreen() {
 
   // Calculate this month's stats
   const monthlyStats = useMemo(() => {
+    if (!currentMonth) return { workouts: 0, totalCalories: 0, totalMinutes: 0, avgRpe: '-', activeDays: 0, completionRate: 0 };
     const startOfMonth = getStartOfMonth(currentMonth);
     const endOfMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0, 23, 59, 59);
 
@@ -508,11 +514,12 @@ export default function AnalyticsScreen() {
   const currentWeight = useMemo(() => {
     let latestDay = '';
     for (const day of weightsByDay.keys()) {
-      if (day <= weightDayKey && day > latestDay) latestDay = day;
+      if (weightDayKey && day <= weightDayKey && day > latestDay) latestDay = day;
     }
     return weightsByDay.get(latestDay) ?? profile?.weight ?? null;
   }, [weightsByDay, weightDayKey, profile?.weight]);
-  const weeklyChange = sevenDay.change === null ? null : Math.round(sevenDay.change * 10) / 10;
+  const weeklyChange = sevenDay?.change == null ? null : Math.round(sevenDay.change * 10) / 10;
+  const weeklyAverage = sevenDay?.current.average ?? null;
 
   // Muscle group distribution (rolling 7-day count)
   const muscleGroupStats = useMemo(() => {
@@ -666,10 +673,12 @@ export default function AnalyticsScreen() {
   };
 
   const handlePrevMonth = () => {
+    if (!currentMonth) return;
     setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1));
   };
 
   const handleNextMonth = () => {
+    if (!currentMonth) return;
     setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1));
   };
 
@@ -709,12 +718,14 @@ export default function AnalyticsScreen() {
             </View>
           </View>
 
-          <CalendarWidget
-            exerciseDays={exerciseDays}
-            currentMonth={currentMonth}
-            onPrevMonth={handlePrevMonth}
-            onNextMonth={handleNextMonth}
-          />
+          {currentMonth && (
+            <CalendarWidget
+              exerciseDays={exerciseDays}
+              currentMonth={currentMonth}
+              onPrevMonth={handlePrevMonth}
+              onNextMonth={handleNextMonth}
+            />
+          )}
         </Card>
 
         {/* Weekly Stats */}
@@ -786,9 +797,9 @@ export default function AnalyticsScreen() {
           <View style={styles.weightSummary}>
             <View style={styles.weightAvgContainer}>
               <Text style={styles.weightCurrentValue}>
-                {sevenDay.current.average === null ? '—' : `${sevenDay.current.average.toFixed(1)} ${weightUnit}`}
+                {weeklyAverage === null ? '—' : `${weeklyAverage.toFixed(1)} ${weightUnit}`}
               </Text>
-              <Text style={styles.weightAvgLabel}>7-day average · {sevenDay.current.count}/7 days</Text>
+              <Text style={styles.weightAvgLabel}>7-day average · {sevenDay?.current.count ?? 0}/7 days</Text>
               {weeklyChange !== null && (
                 <Text style={styles.weightAvgLabel}>
                   {weeklyChange > 0 ? '+' : ''}{weeklyChange.toFixed(1)} {weightUnit} vs prior 7 days
@@ -813,11 +824,11 @@ export default function AnalyticsScreen() {
 
           <WeightGraph
             weightsByDay={weightsByDay}
-            recentDates={sevenDay.dates}
+            recentDates={sevenDay?.dates ?? []}
             showFullHistory={showFullWeightHistory}
             onToggleHistory={() => setShowFullWeightHistory(!showFullWeightHistory)}
             goalWeight={profile?.goalWeight}
-            sevenDayAvg={sevenDay.current.average}
+            sevenDayAvg={weeklyAverage}
           />
           <TouchableOpacity style={styles.weightGoal} onPress={handleOpenGoalWeightModal} accessibilityRole="button">
             <Text style={styles.weightGoalLabel}>Personal goal</Text>
