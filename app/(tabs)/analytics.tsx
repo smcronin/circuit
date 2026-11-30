@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -18,8 +18,7 @@ import { MuscleHeatMap } from '@/components/analytics/MuscleHeatMap';
 import { useWeightConnection } from '@/services/weightDatabase';
 import { colors, fonts, spacing, typography, borderRadius } from '@/theme';
 import { useHistoryStore, useWeightStore, useUserStore } from '@/stores';
-import { ensureWeightHistoryLoaded, flushWeightStorage } from '@/stores/useWeightStore';
-import { mirrorWeightToProfile } from '@/stores/useUserStore';
+import { WeightEntryModal, weightModalStyles } from '@/components/weight/WeightEntryModal';
 import { getWeightPhaseGuidance } from '@/data/weightPhaseGuidance';
 import { dailyWeights, localWeightDate as getLocalDateString, weeklyWeightTrend } from '@/utils/weightTrend';
 
@@ -380,23 +379,13 @@ export default function AnalyticsScreen() {
   const history = useHistoryStore((state) => state.history);
   const weightEntries = useWeightStore((state) => state.entries);
   const weightConnection = useWeightConnection();
-  const addWeightEntry = useWeightStore((state) => state.addEntry);
-  const getEntryForDate = useWeightStore((state) => state.getEntryForDate);
   const profile = useUserStore((state) => state.profile);
   const updateProfile = useUserStore((state) => state.updateProfile);
 
   const [currentMonth, setCurrentMonth] = useState<Date | null>(null);
   const [showWeightModal, setShowWeightModal] = useState(false);
-  const [newWeight, setNewWeight] = useState('');
   const [showFullWeightHistory, setShowFullWeightHistory] = useState(false);
-  const [showOverwriteConfirm, setShowOverwriteConfirm] = useState(false);
-  const [existingWeight, setExistingWeight] = useState<number | null>(null);
-  const writingWeight = useRef(false);
-  const [weightBusy, setWeightBusy] = useState(false);
-  const [weightError, setWeightError] = useState('');
   const [weightNotice, setWeightNotice] = useState('');
-  const [selectedDate, setSelectedDate] = useState(new Date());
-  const [showDatePicker, setShowDatePicker] = useState(false);
   const [showGoalWeightModal, setShowGoalWeightModal] = useState(false);
   const [newGoalWeight, setNewGoalWeight] = useState('');
   const [showMuscleBreakdown, setShowMuscleBreakdown] = useState(false);
@@ -567,92 +556,9 @@ export default function AnalyticsScreen() {
       .sort((a, b) => b[1] - a[1]);
   }, [history.sessions]);
 
-  const handleAddWeight = async () => {
-    if (writingWeight.current) return;
-    const weight = Number(newWeight.trim());
-    if (!Number.isFinite(weight) || weight <= 0 || weight >= 100000) {
-      setWeightError('Enter a weight greater than zero and below 100,000.');
-      return;
-    }
-
-    writingWeight.current = true;
-    setWeightBusy(true);
-    setWeightError('');
-    try {
-      await ensureWeightHistoryLoaded();
-      const existing = getEntryForDate(selectedDate);
-      if (existing && (!showOverwriteConfirm || existingWeight !== existing.weight)) {
-        setExistingWeight(existing.weight);
-        setShowOverwriteConfirm(true);
-        return;
-      }
-      addWeightEntry({
-        id: existing?.id ?? Date.now().toString(),
-        date: selectedDate.toISOString(), localDate: getLocalDateString(selectedDate), weight, unit: weightUnit,
-      });
-      await flushWeightStorage();
-      let notice = 'Weight saved on this device.';
-      if (getLocalDateString(selectedDate) === getLocalDateString(new Date())) {
-        try { await mirrorWeightToProfile(weight); }
-        catch { notice = 'Weigh-in saved. Your profile weight could not be updated.'; }
-      }
-      setWeightNotice(notice);
-      setNewWeight('');
-      setShowWeightModal(false);
-    } catch {
-      setWeightNotice('Weight save could not be confirmed.');
-      setWeightError('Could not save on this device. Keep this form open and try again.');
-      setExistingWeight(weight);
-      setShowOverwriteConfirm(true);
-    } finally {
-      writingWeight.current = false;
-      setWeightBusy(false);
-    }
-  };
-
   const handleOpenWeightModal = () => {
-    setWeightError('');
     setWeightNotice('');
-    setSelectedDate(new Date());
-    setNewWeight('');
-    setShowOverwriteConfirm(false);
-    setExistingWeight(null);
-    setShowDatePicker(false);
     setShowWeightModal(true);
-  };
-
-  const handleCloseWeightModal = () => {
-    if (writingWeight.current) return;
-    setNewWeight('');
-    setShowWeightModal(false);
-    setShowOverwriteConfirm(false);
-    setExistingWeight(null);
-    setSelectedDate(new Date());
-    setShowDatePicker(false);
-  };
-
-  const formatDisplayDate = (date: Date): string => {
-    const today = new Date();
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-
-    if (getLocalDateString(date) === getLocalDateString(today)) {
-      return 'Today';
-    } else if (getLocalDateString(date) === getLocalDateString(yesterday)) {
-      return 'Yesterday';
-    }
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  };
-
-  const getRecentDates = (): Date[] => {
-    const dates: Date[] = [];
-    const today = new Date();
-    for (let i = 0; i < 7; i++) {
-      const date = new Date(today);
-      date.setDate(date.getDate() - i);
-      dates.push(date);
-    }
-    return dates;
   };
 
   const handleOpenGoalWeightModal = () => {
@@ -796,7 +702,7 @@ export default function AnalyticsScreen() {
           {!!weightNotice && <Text accessibilityLiveRegion="polite" style={styles.goalWeightHint}>{weightNotice}</Text>}
           <View style={styles.weightSummary}>
             <View style={styles.weightAvgContainer}>
-              <Text style={styles.weightCurrentValue}>
+              <Text style={styles.weightHeadlineValue}>
                 {weeklyAverage === null ? '—' : `${weeklyAverage.toFixed(1)} ${weightUnit}`}
               </Text>
               <Text style={styles.weightAvgLabel}>7-day average · {sevenDay?.current.count ?? 0}/7 days</Text>
@@ -807,7 +713,7 @@ export default function AnalyticsScreen() {
               )}
             </View>
             <View style={styles.weightCurrent}>
-              <Text style={styles.weightAvgValue}>
+              <Text style={styles.weightLatestValue}>
                 {currentWeight === null ? '—' : `${Number(currentWeight.toFixed(1))} ${weightUnit}`}
               </Text>
               <Text style={styles.weightCurrentLabel}>Latest weight</Text>
@@ -970,122 +876,9 @@ export default function AnalyticsScreen() {
         <View style={{ height: spacing.xxl }} />
       </ScrollView>
 
-      {/* Weight Entry Modal */}
-      <Modal
-        visible={showWeightModal}
-        transparent
-        animationType="fade"
-        onRequestClose={handleCloseWeightModal}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.keyboardAvoidingView}
-        >
-          <TouchableOpacity
-            style={styles.modalOverlay}
-            activeOpacity={1}
-            onPress={handleCloseWeightModal}
-          >
-            <TouchableOpacity activeOpacity={1} style={styles.modalContent}>
-              <Text style={styles.modalTitle}>Log Weight</Text>
-
-              {/* Date Selector */}
-              <TouchableOpacity
-                style={styles.dateSelector}
-                disabled={weightBusy}
-                onPress={() => setShowDatePicker(!showDatePicker)}
-              >
-                <Ionicons name="calendar-outline" size={18} color={colors.primary} />
-                <Text style={styles.dateSelectorText}>{formatDisplayDate(selectedDate)}</Text>
-                <Ionicons
-                  name={showDatePicker ? 'chevron-up' : 'chevron-down'}
-                  size={16}
-                  color={colors.textMuted}
-                />
-              </TouchableOpacity>
-
-              {/* Date Picker Dropdown */}
-              {showDatePicker && (
-                <View style={styles.datePickerContainer}>
-                  {getRecentDates().map((date) => {
-                    const dateStr = getLocalDateString(date);
-                    const isSelected = getLocalDateString(selectedDate) === dateStr;
-                    const existingEntry = getEntryForDate(date);
-                    return (
-                      <TouchableOpacity
-                        key={dateStr}
-                        style={[styles.dateOption, isSelected && styles.dateOptionSelected]}
-                        onPress={() => {
-                          setSelectedDate(date);
-                          setShowDatePicker(false);
-                          setShowOverwriteConfirm(false);
-                          setExistingWeight(null);
-                        }}
-                      >
-                        <Text style={[styles.dateOptionText, isSelected && styles.dateOptionTextSelected]}>
-                          {formatDisplayDate(date)}
-                        </Text>
-                        {existingEntry && (
-                          <Text style={styles.dateOptionWeight}>
-                            {existingEntry.weight} {weightUnit}
-                          </Text>
-                        )}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              )}
-
-              <View style={styles.weightInputContainer}>
-                <TextInput
-                  style={styles.weightInput}
-                  value={newWeight}
-                  editable={!weightBusy}
-                  onChangeText={(text) => {
-                    setWeightError('');
-                    setNewWeight(text);
-                    setShowOverwriteConfirm(false);
-                    setExistingWeight(null);
-                  }}
-                  keyboardType="decimal-pad"
-                  placeholder="0"
-                  placeholderTextColor={colors.textMuted}
-                  autoFocus
-                />
-                <Text style={styles.weightInputUnit}>{weightUnit}</Text>
-              </View>
-
-              {!!weightError && <Text accessibilityRole="alert" style={styles.overwriteWarningText}>{weightError}</Text>}
-              {!weightError && showOverwriteConfirm && existingWeight !== null && (
-                <View style={styles.overwriteWarning}>
-                  <Ionicons name="warning" size={18} color={colors.warning} />
-                  <Text style={styles.overwriteWarningText}>
-                    You already logged {existingWeight} {weightUnit} for {formatDisplayDate(selectedDate).toLowerCase()}. Save to replace it.
-                  </Text>
-                </View>
-              )}
-
-              <View style={styles.modalButtons}>
-                <TouchableOpacity
-                  style={styles.modalButtonCancel}
-                  onPress={handleCloseWeightModal}
-                >
-                  <Text style={styles.modalButtonCancelText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.modalButtonSave}
-                  onPress={handleAddWeight}
-                  disabled={weightBusy}
-                >
-                  <Text style={styles.modalButtonSaveText}>
-                    {weightBusy ? 'Saving…' : weightError ? 'Try again' : showOverwriteConfirm ? 'Replace' : 'Save'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </TouchableOpacity>
-          </TouchableOpacity>
-        </KeyboardAvoidingView>
-      </Modal>
+      {showWeightModal && (
+        <WeightEntryModal onClose={() => setShowWeightModal(false)} onNotice={setWeightNotice} />
+      )}
 
       {/* Goal Weight Modal */}
       <Modal
@@ -1096,22 +889,22 @@ export default function AnalyticsScreen() {
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.keyboardAvoidingView}
+          style={weightModalStyles.keyboardAvoidingView}
         >
           <TouchableOpacity
-            style={styles.modalOverlay}
+            style={weightModalStyles.modalOverlay}
             activeOpacity={1}
             onPress={() => setShowGoalWeightModal(false)}
           >
-            <TouchableOpacity activeOpacity={1} style={styles.modalContent}>
-              <Text style={styles.modalTitle}>Goal Weight</Text>
+            <TouchableOpacity activeOpacity={1} style={weightModalStyles.modalContent}>
+              <Text style={weightModalStyles.modalTitle}>Goal Weight</Text>
               <Text style={styles.goalWeightHint}>
                 Set a target weight to track your progress. Leave empty to remove your goal.
               </Text>
 
-              <View style={styles.weightInputContainer}>
+              <View style={weightModalStyles.weightInputContainer}>
                 <TextInput
-                  style={styles.weightInput}
+                  style={weightModalStyles.weightInput}
                   value={newGoalWeight}
                   onChangeText={setNewGoalWeight}
                   keyboardType="decimal-pad"
@@ -1119,24 +912,24 @@ export default function AnalyticsScreen() {
                   placeholderTextColor={colors.textMuted}
                   autoFocus
                 />
-                <Text style={styles.weightInputUnit}>{weightUnit}</Text>
+                <Text style={weightModalStyles.weightInputUnit}>{weightUnit}</Text>
               </View>
 
-              <View style={styles.modalButtons}>
+              <View style={weightModalStyles.modalButtons}>
                 <TouchableOpacity
-                  style={styles.modalButtonCancel}
+                  style={weightModalStyles.modalButtonCancel}
                   onPress={() => {
                     setShowGoalWeightModal(false);
                     setNewGoalWeight('');
                   }}
                 >
-                  <Text style={styles.modalButtonCancelText}>Cancel</Text>
+                  <Text style={weightModalStyles.modalButtonCancelText}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={styles.modalButtonSave}
+                  style={weightModalStyles.modalButtonSave}
                   onPress={handleSaveGoalWeight}
                 >
-                  <Text style={styles.modalButtonSaveText}>Save</Text>
+                  <Text style={weightModalStyles.modalButtonSaveText}>Save</Text>
                 </TouchableOpacity>
               </View>
             </TouchableOpacity>
@@ -1331,11 +1124,16 @@ const styles = StyleSheet.create({
   weightCurrent: {
     alignItems: 'flex-end',
   },
-  weightCurrentValue: {
+  weightHeadlineValue: {
     fontFamily: fonts.display,
-    fontSize: 28,
+    fontSize: 40,
     color: colors.text,
     letterSpacing: 0.5,
+  },
+  weightLatestValue: {
+    fontSize: typography.sm,
+    color: colors.textSecondary,
+    fontWeight: typography.semibold,
   },
   weightCurrentLabel: {
     fontSize: typography.xs,
@@ -1598,153 +1396,11 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
-  // Modal
-  keyboardAvoidingView: {
-    flex: 1,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.8)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-    paddingBottom: spacing.xxl,
-  },
-  modalContent: {
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.xl,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    padding: spacing.xl,
-    width: '100%',
-    maxWidth: 320,
-  },
-  modalTitle: {
-    fontFamily: fonts.displaySemiBold,
-    fontSize: typography.xl,
-    color: colors.text,
-    textTransform: 'uppercase',
-    letterSpacing: 1.2,
-    marginBottom: spacing.lg,
-    textAlign: 'center',
-  },
   goalWeightHint: {
     fontSize: typography.sm,
     color: colors.textSecondary,
     textAlign: 'center',
     marginBottom: spacing.lg,
     lineHeight: 20,
-  },
-  dateSelector: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.background,
-    borderRadius: borderRadius.md,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    marginBottom: spacing.md,
-    gap: spacing.xs,
-  },
-  dateSelectorText: {
-    fontSize: typography.base,
-    color: colors.primary,
-    fontWeight: typography.medium,
-  },
-  datePickerContainer: {
-    backgroundColor: colors.background,
-    borderRadius: borderRadius.md,
-    marginBottom: spacing.md,
-    overflow: 'hidden',
-  },
-  dateOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  dateOptionSelected: {
-    backgroundColor: colors.primary + '20',
-  },
-  dateOptionText: {
-    fontSize: typography.sm,
-    color: colors.text,
-  },
-  dateOptionTextSelected: {
-    color: colors.primary,
-    fontWeight: typography.semibold,
-  },
-  dateOptionWeight: {
-    fontSize: typography.sm,
-    color: colors.textMuted,
-  },
-  weightInputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.background,
-    borderRadius: borderRadius.lg,
-    paddingVertical: spacing.lg,
-    paddingHorizontal: spacing.xl,
-    marginBottom: spacing.xl,
-    gap: spacing.sm,
-  },
-  weightInput: {
-    fontFamily: fonts.display,
-    fontSize: 36,
-    color: colors.text,
-    textAlign: 'right',
-    minWidth: 80,
-    padding: 0,
-  },
-  weightInputUnit: {
-    fontSize: typography.xl,
-    color: colors.textMuted,
-    fontWeight: typography.medium,
-  },
-  overwriteWarning: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.warning + '20',
-    borderRadius: borderRadius.md,
-    padding: spacing.md,
-    marginBottom: spacing.lg,
-    gap: spacing.sm,
-  },
-  overwriteWarningText: {
-    flex: 1,
-    fontSize: typography.sm,
-    color: colors.warning,
-  },
-  modalButtons: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  modalButtonCancel: {
-    flex: 1,
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center',
-  },
-  modalButtonCancelText: {
-    fontSize: typography.base,
-    color: colors.textSecondary,
-    fontWeight: typography.medium,
-  },
-  modalButtonSave: {
-    flex: 1,
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-  },
-  modalButtonSaveText: {
-    fontSize: typography.base,
-    color: colors.text,
-    fontWeight: typography.semibold,
   },
 });

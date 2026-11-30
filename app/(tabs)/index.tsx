@@ -1,14 +1,17 @@
-import React, { useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { AppState, Platform, Pressable, View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card } from '@/components/common';
 import { CircuitLogo } from '@/components/CircuitLogo';
 import { ProgrammedWorkoutsCard } from '@/components/home/ProgrammedWorkoutsCard';
+import { WeightEntryModal } from '@/components/weight/WeightEntryModal';
 import { colors, fonts, spacing, typography, borderRadius } from '@/theme';
-import { useWorkoutStore, useHistoryStore } from '@/stores';
+import { useWorkoutStore, useHistoryStore, useWeightStore } from '@/stores';
+import { useWeightConnection } from '@/services/weightDatabase';
 import { flattenWorkout } from '@/utils';
+import { weightDay } from '@/utils/weightTrend';
 import { getLocalDateKey, getProgrammedWorkoutsForHome } from '@/data/programmedWorkouts';
 import type { ProgrammedWorkout } from '@/data/programmedWorkouts';
 import type { WorkoutSession } from '@/types/workout';
@@ -34,6 +37,28 @@ function completedSessionDateKey(session: WorkoutSession): string | null {
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const [today, setToday] = useState<string | null>(null);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      setToday(getLocalDateKey(now));
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = setTimeout(refresh, midnight.getTime() - now.getTime());
+    };
+    refresh();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') refresh();
+    });
+    if (Platform.OS === 'web') window.addEventListener('focus', refresh);
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+      if (Platform.OS === 'web') window.removeEventListener('focus', refresh);
+    };
+  }, []);
 
   // Field selectors, not the whole store: home stays mounted beneath the
   // pushed generator screen, and a whole-store subscription would re-render it
@@ -44,7 +69,13 @@ export default function HomeScreen() {
 
   // The program schedule only changes with the date; computing it per render
   // hands a fresh array identity to every memo below.
-  const programmedHome = useMemo(() => getProgrammedWorkoutsForHome(), []);
+  const todayLabel = today
+    ? new Date(today + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
+    : '';
+  const programmedHome = useMemo(
+    () => today ? getProgrammedWorkoutsForHome(new Date(today + 'T12:00:00')) : null,
+    [today]
+  );
   const completedProgrammedWorkoutIds = useMemo(() => {
     if (!programmedHome?.isToday) {
       return new Set<string>();
@@ -117,11 +148,7 @@ export default function HomeScreen() {
             <CircuitLogo size={52} />
             <View>
               <Text style={styles.appName}>Circuit</Text>
-              <Text style={styles.subtitle}>
-                {new Date()
-                  .toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
-                  .toUpperCase()}
-              </Text>
+              <Text style={styles.subtitle}>{todayLabel.toUpperCase()}</Text>
             </View>
           </View>
           <TouchableOpacity
@@ -131,6 +158,8 @@ export default function HomeScreen() {
             <Ionicons name="person-circle-outline" size={32} color={colors.textSecondary} />
           </TouchableOpacity>
         </View>
+
+        {today && <TodayWeightAction day={today} />}
 
         {programmedHome && (
           <ProgrammedWorkoutsCard
@@ -172,6 +201,44 @@ export default function HomeScreen() {
         </View>
       )}
     </View>
+  );
+}
+
+function TodayWeightAction({ day }: { day: string }) {
+  const [entryDay, setEntryDay] = useState<string | null>(null);
+  const [unconfirmedDay, setUnconfirmedDay] = useState<string | null>(null);
+  const hydrated = useSyncExternalStore(
+    useWeightStore.persist.onFinishHydration,
+    useWeightStore.persist.hasHydrated,
+    () => false
+  );
+  const loggedToday = useWeightStore(state => state.entries.some(entry => weightDay(entry) === day));
+  const synced = useWeightConnection(state => state.status === 'saved');
+  const showAction = hydrated && (!loggedToday || (unconfirmedDay === day && !synced));
+
+  return (
+    <>
+      {showAction && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Log today’s weight"
+          onPress={() => setEntryDay(day)}
+          style={({ pressed }) => [styles.weightAction, pressed && styles.weightActionPressed]}
+        >
+          <Ionicons name="scale-outline" size={22} color={colors.primaryLight} />
+          <Text style={styles.weightActionText}>Log today’s weight</Text>
+          <Ionicons name="add" size={22} color={colors.primaryLight} />
+        </Pressable>
+      )}
+      {entryDay && (
+        <WeightEntryModal
+          todayOnly
+          onClose={() => setEntryDay(null)}
+          onSaveFailed={() => setUnconfirmedDay(entryDay)}
+          onSaved={() => setUnconfirmedDay(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -239,6 +306,27 @@ const styles = StyleSheet.create({
   },
   profileButton: {
     padding: 4,
+  },
+  weightAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 52,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.md,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.primary + '65',
+    backgroundColor: colors.primary + '18',
+  },
+  weightActionPressed: {
+    opacity: 0.78,
+  },
+  weightActionText: {
+    flex: 1,
+    fontFamily: fonts.displaySemiBold,
+    fontSize: typography.xl,
+    color: colors.text,
   },
   actionCard: {
     marginTop: spacing.md,
