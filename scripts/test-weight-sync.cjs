@@ -11,6 +11,38 @@ const profileA = 'synthetic-owner-alpha';
 const profileB = 'synthetic-owner-bravo';
 const host = 'circuit-synthetic-smcronins-projects.vercel.app';
 
+function verifyWeightTrend() {
+  const app = runtime();
+  const { dailyWeights, weeklyWeightTrend } = app.load('src/utils/weightTrend.ts');
+  const { getWeightPhaseGuidance } = app.load('src/data/weightPhaseGuidance.ts');
+  const input = [
+    { id: 'old', localDate: '2027-03-01', date: '2027-03-01T12:00:00Z', weight: 140, unit: 'lbs' },
+    { id: 'edited', localDate: '2027-03-01', date: '2027-03-01T13:00:00Z', weight: 174, unit: 'lbs' },
+    { id: 'metric', localDate: '2027-03-06', date: '2027-03-06T12:00:00Z', weight: 170 / 2.2046226218, unit: 'kg' },
+    { id: 'today', localDate: '2027-03-07', date: '2027-03-08T01:00:00Z', weight: 172, unit: 'lbs' },
+    { id: 'future', localDate: '2027-03-08', date: '2027-03-08T12:00:00Z', weight: 190, unit: 'lbs' },
+    ...['02-22', '02-24', '02-28', '02-21'].map(day => ({
+      id: day, localDate: '2027-' + day, date: '2027-' + day + 'T12:00:00Z', weight: day === '02-21' ? 150 : 168, unit: 'lbs',
+    })),
+  ];
+  const weights = dailyWeights(input, 'lbs');
+  const result = weeklyWeightTrend(weights, '2027-03-07');
+  assert.deepEqual(result.dates, ['2027-03-01', '2027-03-02', '2027-03-03', '2027-03-04', '2027-03-05', '2027-03-06', '2027-03-07']);
+  assert.deepEqual(result.current, { count: 3, average: 172 });
+  assert.deepEqual(result.previous, { count: 3, average: 168 });
+  assert.equal(result.change, 4);
+  assert.equal(weeklyWeightTrend(weights, '2027-03-01').change, null);
+  assert.deepEqual(weeklyWeightTrend(new Map(), '2027-03-07').current, { count: 0, average: null });
+  assert.equal(getWeightPhaseGuidance('2026-12-31'), undefined);
+  assert.equal(getWeightPhaseGuidance('2027-01-03').name, 'Transition');
+  assert.equal(getWeightPhaseGuidance('2027-01-04').target, 'Maintain initially');
+  assert.equal(getWeightPhaseGuidance('2027-02-14').name, 'Muscle growth I');
+  assert.equal(getWeightPhaseGuidance('2027-02-15').name, 'Muscle-up foundations');
+  assert.equal(getWeightPhaseGuidance('2027-04-05').target, 'Maintain and fuel climbing');
+  assert.equal(getWeightPhaseGuidance('2027-12-31').name, 'Maintenance and review');
+  assert.equal(getWeightPhaseGuidance('2028-01-01'), undefined);
+}
+
 function runtime({ disk = new Map(), sql, fetcher, env = {}, profileId = profileA, failDisk = false, indexedDB } = {}) {
   const cache = new Map();
   const user = require('zustand').create(() => ({ profile: { id: profileId } }));
@@ -231,4 +263,7 @@ async function main() {
 
   console.log('PASS: PostgreSQL weight writes and reads, device approval, migration, retries, deletion, no duplicate dates, offline queue, legacy import and restart.');
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+main().then(() => {
+  verifyWeightTrend();
+  console.log('PASS: seven-day averages, unit conversion, sparse data, and training phase boundaries.');
+}).catch(error => { console.error(error); process.exitCode = 1; });

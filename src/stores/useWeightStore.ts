@@ -5,16 +5,9 @@ import { useUserStore } from './useUserStore';
 import { uuid } from '@/utils/uuid';
 import type { WeightChange } from '@/utils/weightSync';
 import { weightStorage } from '@/services/weightStorage';
+import { localWeightDate, weightDay } from '@/utils/weightTrend';
 export { flushWeightStorage } from '@/services/weightStorage';
-
-// Helper to get date string in local timezone (YYYY-MM-DD)
-const getLocalDateString = (date: Date): string => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-export const weightDay = (entry: WeightEntry) => entry.localDate || getLocalDateString(new Date(entry.date));
+export { weightDay } from '@/utils/weightTrend';
 
 interface WeightState {
   entries: WeightEntry[];
@@ -117,7 +110,7 @@ export const useWeightStore = create<WeightState>()(
 
       getEntryForDate: (date: Date) => {
         const { entries } = get();
-        const targetDateStr = getLocalDateString(date);
+        const targetDateStr = localWeightDate(date);
         return entries.find((e) => {
           const entryDateStr = weightDay(e);
           return entryDateStr === targetDateStr;

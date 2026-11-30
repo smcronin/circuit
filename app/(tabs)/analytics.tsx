@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -18,9 +18,10 @@ import { MuscleHeatMap } from '@/components/analytics/MuscleHeatMap';
 import { useWeightConnection } from '@/services/weightDatabase';
 import { colors, fonts, spacing, typography, borderRadius } from '@/theme';
 import { useHistoryStore, useWeightStore, useUserStore } from '@/stores';
-import { WeightEntry } from '@/types/workout';
-import { ensureWeightHistoryLoaded, flushWeightStorage, weightDay } from '@/stores/useWeightStore';
+import { ensureWeightHistoryLoaded, flushWeightStorage } from '@/stores/useWeightStore';
 import { mirrorWeightToProfile } from '@/stores/useUserStore';
+import { getWeightPhaseGuidance } from '@/data/weightPhaseGuidance';
+import { dailyWeights, localWeightDate as getLocalDateString, weeklyWeightTrend } from '@/utils/weightTrend';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -86,26 +87,6 @@ const MiniBarChart = ({
   );
 };
 
-// Helper to get date string in local timezone
-const getLocalDateString = (date: Date): string => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
-// Helper to get last 7 days as date strings
-const getLast7Days = (): string[] => {
-  const days: string[] = [];
-  const today = new Date();
-  for (let i = 6; i >= 0; i--) {
-    const date = new Date(today);
-    date.setDate(date.getDate() - i);
-    days.push(getLocalDateString(date));
-  }
-  return days;
-};
-
 // Helper to format date for display
 const formatShortDate = (dateStr: string): string => {
   const date = new Date(dateStr + 'T12:00:00');
@@ -114,53 +95,38 @@ const formatShortDate = (dateStr: string): string => {
 
 // Weight graph component
 const WeightGraph = ({
-  entries,
+  weightsByDay,
+  recentDates,
   showFullHistory,
   onToggleHistory,
   goalWeight,
-  weightUnit,
   sevenDayAvg,
-  previousSevenDayAvg,
 }: {
-  entries: WeightEntry[];
+  weightsByDay: ReadonlyMap<string, number>;
+  recentDates: string[];
   showFullHistory: boolean;
   onToggleHistory: () => void;
   goalWeight?: number;
-  weightUnit: string;
   sevenDayAvg?: number | null;
-  previousSevenDayAvg?: number | null;
 }) => {
-  // Deduplicate entries by date - keep only last entry per day
-  const entriesByDate = useMemo(() => {
-    const byDate: Record<string, WeightEntry> = {};
-    // Sort oldest first so newer entries overwrite older ones
-    const sorted = [...entries].sort(
-      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
-    );
-    sorted.forEach((entry) => {
-      const dateStr = weightDay(entry);
-      byDate[dateStr] = entry;
-    });
-    return byDate;
-  }, [entries]);
-
-  // Get data points based on view mode
-  const dataPoints = useMemo(() => {
-    if (showFullHistory) {
-      // Show all unique dates with data
-      return Object.entries(entriesByDate)
-        .sort(([a], [b]) => a.localeCompare(b))
-        .slice(-30) // Max 30 days for full history
-        .map(([date, entry]) => ({ date, weight: entry.weight }));
-    } else {
-      // Show last 7 days
-      const last7 = getLast7Days();
-      return last7.map((date) => ({
-        date,
-        weight: entriesByDate[date]?.weight ?? null,
-      }));
-    }
-  }, [entriesByDate, showFullHistory]);
+  const dataPoints = showFullHistory
+    ? Array.from(weightsByDay)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-30)
+      .map(([date, weight]) => ({ date, weight }))
+    : recentDates.map(date => ({ date, weight: weightsByDay.get(date) ?? null }));
+  const historyToggle = (
+    <TouchableOpacity style={styles.historyToggle} onPress={onToggleHistory} accessibilityRole="button">
+      <Text style={styles.historyToggleText}>
+        {showFullHistory ? 'Show Last 7 Days' : 'Show Full History'}
+      </Text>
+      <Ionicons
+        name={showFullHistory ? 'chevron-up' : 'chevron-down'}
+        size={14}
+        color={colors.primary}
+      />
+    </TouchableOpacity>
+  );
 
   // Filter to only points with data for graph drawing
   const pointsWithData = dataPoints.filter((p) => p.weight !== null) as {
@@ -170,20 +136,24 @@ const WeightGraph = ({
 
   if (pointsWithData.length === 0) {
     return (
-      <View style={styles.emptyGraph}>
-        <Text style={styles.emptyGraphText}>No weight data yet</Text>
-        <Text style={styles.emptyGraphSubtext}>Tap + to log your weight</Text>
-      </View>
+      <>
+        <View style={styles.emptyGraph}>
+          <Text style={styles.emptyGraphText}>
+            {weightsByDay.size ? 'No weigh-ins in the last 7 days' : 'No weight data yet'}
+          </Text>
+          <Text style={styles.emptyGraphSubtext}>Tap + to log your weight</Text>
+        </View>
+        {weightsByDay.size > 0 && historyToggle}
+      </>
     );
   }
 
   const weights = pointsWithData.map((p) => p.weight);
-  // Include goal weight and averages in min/max so they're always visible on the graph
+  // Include the goal and recent average in the range so both lines are visible.
   const allWeights = [
     ...weights,
     ...(goalWeight ? [goalWeight] : []),
     ...(sevenDayAvg ? [sevenDayAvg] : []),
-    ...(previousSevenDayAvg ? [previousSevenDayAvg] : []),
   ];
   const minWeight = Math.min(...allWeights) - 2;
   const maxWeight = Math.max(...allWeights) + 2;
@@ -200,10 +170,6 @@ const WeightGraph = ({
   // Calculate 7-day average line positions
   const sevenDayAvgY = sevenDayAvg
     ? graphHeight - ((sevenDayAvg - minWeight) / range) * graphHeight
-    : null;
-
-  const previousSevenDayAvgY = previousSevenDayAvg
-    ? graphHeight - ((previousSevenDayAvg - minWeight) / range) * graphHeight
     : null;
 
   return (
@@ -233,41 +199,7 @@ const WeightGraph = ({
             </View>
           )}
 
-          {/* 7-day average trendline (diagonal from previous avg to current avg) */}
-          {sevenDayAvgY !== null && previousSevenDayAvgY !== null && (
-            (() => {
-              // Draw diagonal trendline from previous 7-day avg to current 7-day avg
-              const x1 = 0;
-              const y1 = previousSevenDayAvgY;
-              const x2 = graphWidth;
-              const y2 = sevenDayAvgY;
-              const length = Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
-              const angle = Math.atan2(y2 - y1, x2 - x1) * (180 / Math.PI);
-
-              return (
-                <>
-                  <View
-                    style={[
-                      styles.trendLine,
-                      {
-                        left: x1,
-                        top: y1,
-                        width: length,
-                        transform: [{ rotate: `${angle}deg` }],
-                      },
-                    ]}
-                  />
-                  {/* Label at the end showing current 7-day avg */}
-                  <View style={[styles.avgWeightLabel, { top: sevenDayAvgY - 10, right: 0 }]}>
-                    <Text style={styles.avgWeightLabelText}>7d: {sevenDayAvg?.toFixed(1)}</Text>
-                  </View>
-                </>
-              );
-            })()
-          )}
-
-          {/* If only current avg (no previous), show flat dashed line */}
-          {sevenDayAvgY !== null && previousSevenDayAvgY === null && (
+          {sevenDayAvgY !== null && (
             <View style={[styles.avgWeightLine, { top: sevenDayAvgY }]}>
               <View style={styles.trendLineFlatDashed} />
               <View style={styles.avgWeightLabel}>
@@ -344,17 +276,7 @@ const WeightGraph = ({
         })}
       </View>
 
-      {/* Toggle button */}
-      <TouchableOpacity style={styles.historyToggle} onPress={onToggleHistory}>
-        <Text style={styles.historyToggleText}>
-          {showFullHistory ? 'Show Last 7 Days' : 'Show Full History'}
-        </Text>
-        <Ionicons
-          name={showFullHistory ? 'chevron-up' : 'chevron-down'}
-          size={14}
-          color={colors.primary}
-        />
-      </TouchableOpacity>
+      {historyToggle}
     </View>
   );
 };
@@ -478,26 +400,24 @@ export default function AnalyticsScreen() {
   const [showGoalWeightModal, setShowGoalWeightModal] = useState(false);
   const [newGoalWeight, setNewGoalWeight] = useState('');
   const [showMuscleBreakdown, setShowMuscleBreakdown] = useState(false);
+  const [weightDayKey, setWeightDayKey] = useState(() => getLocalDateString(new Date()));
 
   const weightUnit = profile?.weightUnit || 'lbs';
+  const weightsByDay = useMemo(() => dailyWeights(weightEntries, weightUnit), [weightEntries, weightUnit]);
+  const sevenDay = useMemo(() => weeklyWeightTrend(weightsByDay, weightDayKey), [weightsByDay, weightDayKey]);
+  const weightPhase = getWeightPhaseGuidance(weightDayKey);
 
-  // Combine profile weight with weight entries for display
-  const allWeightEntries = useMemo(() => {
-    // If we have weight entries, use them
-    if (weightEntries.length > 0) {
-      return weightEntries;
-    }
-    // If no entries but profile has weight, create a virtual entry
-    if (profile?.weight) {
-      return [{
-        id: 'profile-initial',
-        date: profile.createdAt || new Date().toISOString(),
-        weight: profile.weight,
-        unit: profile.weightUnit,
-      }];
-    }
-    return [];
-  }, [weightEntries, profile?.weight, profile?.createdAt, profile?.weightUnit]);
+  useEffect(() => {
+    let timeout: ReturnType<typeof setTimeout>;
+    const refreshLocalDay = () => {
+      const now = new Date();
+      setWeightDayKey(getLocalDateString(now));
+      const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timeout = setTimeout(refreshLocalDay, tomorrow.getTime() - now.getTime());
+    };
+    refreshLocalDay();
+    return () => clearTimeout(timeout);
+  }, []);
 
   // Calculate exercise days for calendar
   const exerciseDays = useMemo(() => {
@@ -585,85 +505,14 @@ export default function AnalyticsScreen() {
     };
   }, [history.sessions, currentMonth, exerciseDays]);
 
-  // Current weight display (from entries or profile)
   const currentWeight = useMemo(() => {
-    if (weightEntries.length > 0) {
-      return weightEntries[0].weight;
+    let latestDay = '';
+    for (const day of weightsByDay.keys()) {
+      if (day <= weightDayKey && day > latestDay) latestDay = day;
     }
-    return profile?.weight || null;
-  }, [weightEntries, profile?.weight]);
-
-  // Weight change calculation
-  const weightChange = useMemo(() => {
-    if (allWeightEntries.length < 2) return null;
-
-    const latest = allWeightEntries[0];
-    const oldest = allWeightEntries[allWeightEntries.length - 1];
-    const change = latest.weight - oldest.weight;
-    const days = Math.ceil(
-      (new Date(latest.date).getTime() - new Date(oldest.date).getTime()) / (1000 * 60 * 60 * 24)
-    );
-
-    return { change, days };
-  }, [allWeightEntries]);
-
-  // 7-day rolling average calculation
-  const sevenDayAvgStats = useMemo(() => {
-    if (allWeightEntries.length === 0) return null;
-
-    const today = new Date();
-    today.setHours(23, 59, 59, 999);
-
-    const sevenDaysAgo = new Date(today);
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-    sevenDaysAgo.setHours(0, 0, 0, 0);
-
-    const fourteenDaysAgo = new Date(today);
-    fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
-    fourteenDaysAgo.setHours(0, 0, 0, 0);
-
-    // Get entries for current 7-day period
-    const currentWeekEntries = allWeightEntries.filter((entry) => {
-      const entryDate = new Date(entry.date);
-      return entryDate >= sevenDaysAgo && entryDate <= today;
-    });
-
-    // Get entries for previous 7-day period
-    const previousWeekEntries = allWeightEntries.filter((entry) => {
-      const entryDate = new Date(entry.date);
-      return entryDate >= fourteenDaysAgo && entryDate < sevenDaysAgo;
-    });
-
-    // Calculate averages
-    const currentAvg = currentWeekEntries.length > 0
-      ? currentWeekEntries.reduce((sum, e) => sum + e.weight, 0) / currentWeekEntries.length
-      : null;
-
-    const previousAvg = previousWeekEntries.length > 0
-      ? previousWeekEntries.reduce((sum, e) => sum + e.weight, 0) / previousWeekEntries.length
-      : null;
-
-    // Calculate trend
-    let trend: 'up' | 'down' | 'flat' | null = null;
-    let trendAmount: number | null = null;
-    if (currentAvg !== null && previousAvg !== null) {
-      trendAmount = currentAvg - previousAvg;
-      if (Math.abs(trendAmount) < 0.1) {
-        trend = 'flat';
-      } else {
-        trend = trendAmount > 0 ? 'up' : 'down';
-      }
-    }
-
-    return {
-      currentAvg,
-      previousAvg,
-      trend,
-      trendAmount,
-      currentWeekCount: currentWeekEntries.length,
-      previousWeekCount: previousWeekEntries.length,
-    };
-  }, [allWeightEntries]);
+    return weightsByDay.get(latestDay) ?? profile?.weight ?? null;
+  }, [weightsByDay, weightDayKey, profile?.weight]);
+  const weeklyChange = sevenDay.change === null ? null : Math.round(sevenDay.change * 10) / 10;
 
   // Muscle group distribution (rolling 7-day count)
   const muscleGroupStats = useMemo(() => {
@@ -934,65 +783,49 @@ export default function AnalyticsScreen() {
           </View>
 
           {!!weightNotice && <Text accessibilityLiveRegion="polite" style={styles.goalWeightHint}>{weightNotice}</Text>}
-          {(currentWeight || profile?.goalWeight || sevenDayAvgStats?.currentAvg) && (
-            <View style={styles.weightSummary}>
-              {currentWeight && (
-                <View style={styles.weightCurrent}>
-                  <Text style={styles.weightCurrentValue}>
-                    {currentWeight} {weightUnit}
-                  </Text>
-                  <Text style={styles.weightCurrentLabel}>Current</Text>
-                </View>
+          <View style={styles.weightSummary}>
+            <View style={styles.weightAvgContainer}>
+              <Text style={styles.weightCurrentValue}>
+                {sevenDay.current.average === null ? '—' : `${sevenDay.current.average.toFixed(1)} ${weightUnit}`}
+              </Text>
+              <Text style={styles.weightAvgLabel}>7-day average · {sevenDay.current.count}/7 days</Text>
+              {weeklyChange !== null && (
+                <Text style={styles.weightAvgLabel}>
+                  {weeklyChange > 0 ? '+' : ''}{weeklyChange.toFixed(1)} {weightUnit} vs prior 7 days
+                </Text>
               )}
-              {sevenDayAvgStats?.currentAvg && (
-                <View style={styles.weightAvgContainer}>
-                  <View style={styles.weightAvgRow}>
-                    <Text style={styles.weightAvgValue}>
-                      {sevenDayAvgStats.currentAvg.toFixed(1)}
-                    </Text>
-                    {sevenDayAvgStats.trend && sevenDayAvgStats.trend !== 'flat' && (
-                      <Ionicons
-                        name={sevenDayAvgStats.trend === 'up' ? 'trending-up' : 'trending-down'}
-                        size={16}
-                        color={sevenDayAvgStats.trend === 'up' ? colors.error : colors.success}
-                      />
-                    )}
-                    {sevenDayAvgStats.trend === 'flat' && (
-                      <Ionicons name="remove" size={16} color={colors.textMuted} />
-                    )}
-                  </View>
-                  <Text style={styles.weightAvgLabel}>7-day avg</Text>
-                  {sevenDayAvgStats.trendAmount !== null && sevenDayAvgStats.previousAvg !== null && (
-                    <Text style={[
-                      styles.weightAvgTrend,
-                      { color: sevenDayAvgStats.trend === 'up' ? colors.error : sevenDayAvgStats.trend === 'down' ? colors.success : colors.textMuted }
-                    ]}>
-                      {sevenDayAvgStats.trendAmount > 0 ? '+' : ''}{sevenDayAvgStats.trendAmount.toFixed(1)} vs prev
-                    </Text>
-                  )}
-                </View>
-              )}
-              <TouchableOpacity style={styles.weightGoal} onPress={handleOpenGoalWeightModal}>
-                <View style={styles.weightGoalContent}>
-                  <Text style={styles.weightGoalValue}>
-                    {profile?.goalWeight ? `${profile.goalWeight} ${weightUnit}` : 'Set goal'}
-                  </Text>
-                  <Text style={styles.weightGoalLabel}>Goal</Text>
-                </View>
-                <Ionicons name="pencil" size={14} color={colors.textMuted} />
-              </TouchableOpacity>
+            </View>
+            <View style={styles.weightCurrent}>
+              <Text style={styles.weightAvgValue}>
+                {currentWeight === null ? '—' : `${Number(currentWeight.toFixed(1))} ${weightUnit}`}
+              </Text>
+              <Text style={styles.weightCurrentLabel}>Latest weight</Text>
+            </View>
+          </View>
+
+          {weightPhase && (
+            <View style={styles.weightPhase}>
+              <Text style={styles.weightAvgLabel}>{weightPhase.name}</Text>
+              <Text style={styles.weightAvgValue}>{weightPhase.target}</Text>
+              <Text style={styles.weightAvgLabel}>{weightPhase.detail}</Text>
             </View>
           )}
 
           <WeightGraph
-            entries={allWeightEntries}
+            weightsByDay={weightsByDay}
+            recentDates={sevenDay.dates}
             showFullHistory={showFullWeightHistory}
             onToggleHistory={() => setShowFullWeightHistory(!showFullWeightHistory)}
             goalWeight={profile?.goalWeight}
-            weightUnit={weightUnit}
-            sevenDayAvg={sevenDayAvgStats?.currentAvg}
-            previousSevenDayAvg={sevenDayAvgStats?.previousAvg}
+            sevenDayAvg={sevenDay.current.average}
           />
+          <TouchableOpacity style={styles.weightGoal} onPress={handleOpenGoalWeightModal} accessibilityRole="button">
+            <Text style={styles.weightGoalLabel}>Personal goal</Text>
+            <Text style={styles.weightGoalValue}>
+              {profile?.goalWeight ? `${profile.goalWeight} ${weightUnit}` : 'Set goal'}
+            </Text>
+            <Ionicons name="pencil" size={14} color={colors.textMuted} />
+          </TouchableOpacity>
           <Text accessibilityLiveRegion="polite" style={styles.goalWeightHint}>
             {weightConnection.status === 'saved' ? 'Synced with database' :
               weightConnection.status === 'unpaired' ? 'Link this device once to sync your weight history. Share this device code with your Circuit administrator.' :
@@ -1485,7 +1318,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   weightCurrent: {
-    alignItems: 'flex-start',
+    alignItems: 'flex-end',
   },
   weightCurrentValue: {
     fontFamily: fonts.display,
@@ -1498,12 +1331,7 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   weightAvgContainer: {
-    alignItems: 'center',
-  },
-  weightAvgRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
+    alignItems: 'flex-start',
   },
   weightAvgValue: {
     fontSize: typography.lg,
@@ -1514,28 +1342,12 @@ const styles = StyleSheet.create({
     fontSize: typography.xs,
     color: colors.textMuted,
   },
-  weightAvgTrend: {
-    fontSize: typography.xs,
-    fontWeight: typography.medium,
-    marginTop: 2,
-  },
-  weightChange: {
-    alignItems: 'flex-end',
-  },
-  weightChangeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  weightPhase: {
+    marginBottom: spacing.md,
     gap: spacing.xs,
   },
-  weightChangeValue: {
-    fontSize: typography.lg,
-    fontWeight: typography.semibold,
-  },
-  weightChangeLabel: {
-    fontSize: typography.xs,
-    color: colors.textMuted,
-  },
   weightGoal: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
@@ -1546,9 +1358,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.primary + '30',
     borderStyle: 'dashed',
-  },
-  weightGoalContent: {
-    alignItems: 'center',
   },
   weightGoalValue: {
     fontSize: typography.base,
