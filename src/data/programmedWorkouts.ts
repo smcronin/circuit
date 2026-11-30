@@ -5820,6 +5820,456 @@ const NOVEMBER_PROGRAMMED_WORKOUTS: ProgrammedWorkout[] = [
   novemberQualityCheck('2026-11-30'),
 ];
 
+type DecemberPhase = 0 | 1 | 2 | 3 | 4;
+type DecemberFullPhase = 1 | 2 | 3 | 4;
+type DecemberClimbingStyle = NovemberClimbingStyle;
+
+const DECEMBER_PHASE_LABELS: Record<DecemberPhase, string> = {
+  0: 'Bridge',
+  1: 'Foundation',
+  2: 'Build',
+  3: 'Holiday Consolidation',
+  4: 'Resensitize',
+};
+
+function decemberTemplatePhase(phase: DecemberPhase): NovemberPhase {
+  return ({ 0: 1, 1: 2, 2: 3, 3: 4, 4: 2 } as const)[phase];
+}
+
+function decemberStrengthWarmUp(day: OctoberStrengthDay, phase: DecemberPhase): ExerciseSeed[] {
+  return novemberStrengthWarmUp(day, decemberTemplatePhase(phase));
+}
+
+function decemberStrengthCoolDown(day: OctoberStrengthDay): ExerciseSeed[] {
+  return novemberStrengthCoolDown(day);
+}
+
+function decemberMondayStrength(date: string, phase: DecemberFullPhase): ProgrammedWorkout {
+  const variations: Record<DecemberFullPhase, { name: string; coachNotes: string; circuits: CircuitSeed[]; partingWords: string }> = {
+    1: {
+      name: 'Strict Pull and Floor-Press Foundation',
+      coachNotes: 'Foundation Monday at RPE 7. Build pull-up strength with repeatable sets of four to five strict reps, not a max set. Keep the 50 lb floor press around six clean reps per side and finish every set with one or two reps available.',
+      circuits: [
+        { name: 'Power, Pull, and Press', rounds: 3, restBetweenRounds: 75, restBetweenExercises: 15, exercises: [
+          ex('Two-Hand Kettlebell Swing', 40, 'Use twelve crisp reps and park the bell before power or brace changes.', ['glutes', 'hamstrings', 'back', 'core'], ['Kettlebell'], { targetReps: 12 }),
+          ex('Strict Neutral-Grip Pull-ups', 40, 'Use four to five static chin-over-bar reps with no kick and one or two clean reps still available.', ['lats', 'back', 'biceps'], ['Pull-up Bar'], { targetReps: 5 }),
+          ex('Single-Arm Kettlebell Floor Press - Alternating', 60, 'Press six clean reps on the left, then switch right halfway. Keep the wrist and ribs quiet.', ['chest', 'triceps', 'shoulders', 'core'], ['Kettlebell', 'Yoga Mat'], { switchSides: true, targetReps: 6 }),
+          ex('Supported Pistol to Box - Alternating', 60, 'Use three controlled reps on the left, then switch right halfway. Adjust support and depth for the knee.', ['quads', 'glutes', 'hamstrings', 'core'], ['Gymnastic Rings'], { switchSides: true, targetReps: 3 }),
+        ] },
+        { name: 'Compression and Anti-Rotation', rounds: 2, restBetweenRounds: 40, restBetweenExercises: 10, exercises: [
+          ex('Ring Tuck-to-L-Sit Hold', 40, 'Extend only as far as a tall shoulder position lasts; accumulate clean time rather than chasing a full L-sit.', ['core', 'hip flexors', 'shoulders', 'triceps'], ['Gymnastic Rings']),
+          ex('Heavy-Band Pallof Press - Alternating', 60, 'Press from the left anchor, then switch right halfway without rotating.', ['core', 'obliques', 'shoulders'], ['Resistance Bands'], { switchSides: true }),
+        ] },
+      ],
+      partingWords: 'Strong repeatable pull-ups are the target; failure is not required.',
+    },
+    2: {
+      name: 'Paused Pull and Whole-Body Build',
+      coachNotes: 'Build Monday at RPE 7-8. Use a brief top pause to make submaximal pull-ups productive, keep the kettlebell press in its proven range, and add lower-body work without turning the session into a grind.',
+      circuits: [
+        { name: 'Paused Strength', rounds: 3, restBetweenRounds: 75, restBetweenExercises: 15, exercises: [
+          ex('Dead-Stop Kettlebell Swing', 40, 'Reset every rep and use ten powerful repetitions.', ['glutes', 'hamstrings', 'back', 'core'], ['Kettlebell'], { targetReps: 10 }),
+          ex('Top-Pause Pull-ups', 40, 'Use three to four strict reps with a one-second chin-over-bar pause. Stop before the pause or shoulder position changes.', ['lats', 'back', 'biceps'], ['Pull-up Bar'], { targetReps: 4 }),
+          ex('Single-Arm Kettlebell Floor Press - Alternating', 60, 'Press six to seven reps on the left, then switch right halfway without losing the rib position.', ['chest', 'triceps', 'shoulders', 'core'], ['Kettlebell', 'Yoga Mat'], { switchSides: true, targetReps: 7 }),
+          ex('Front-Rack Reverse Lunge - Alternating', 70, 'Use six controlled reps on the left, then switch right halfway. Add the vest only if posture and knee tracking stay clean.', ['quads', 'glutes', 'hamstrings', 'core'], ['Kettlebell', 'Weight Vest'], { switchSides: true, targetReps: 6 }),
+        ] },
+        { name: 'Hanging Trunk Finish', rounds: 2, restBetweenRounds: 40, restBetweenExercises: 10, exercises: [
+          ex('Hanging Knee Raise or Pike', 40, 'Choose a strict knee raise or partial pike with no swing and a comfortable shoulder hang.', ['core', 'hip flexors', 'lats'], ['Pull-up Bar']),
+          ex('Cross-Body Dead Bug', 40, 'Reach opposite arm and leg while the ribs stay quiet.', ['core', 'hip flexors'], ['Yoga Mat']),
+        ] },
+      ],
+      partingWords: 'Add quality through pauses and control, not through missed reps.',
+    },
+    3: {
+      name: 'Holiday Hinge and Scapular Deload',
+      coachNotes: 'Holiday-week Monday at RPE 5-6. Keep a small pull, hinge, press, and trunk signal while reducing volume enough to absorb the prior two weeks.',
+      circuits: [
+        { name: 'Deload Strength', rounds: 2, restBetweenRounds: 70, restBetweenExercises: 15, exercises: [
+          ex('Kettlebell Deadlift', 45, 'Use eight smooth reps with the bell close and the brace quiet.', ['glutes', 'hamstrings', 'back', 'core'], ['Kettlebell'], { targetReps: 8 }),
+          ex('Scapular Pull-ups', 35, 'Move only through the shoulder blades with a relaxed neck.', ['lats', 'lower traps', 'shoulders'], ['Pull-up Bar']),
+          ex('Floor Pushup Easy Tempo', 40, 'Use eight controlled reps with several still available.', ['chest', 'triceps', 'core'], ['Yoga Mat'], { targetReps: 8 }),
+          ex('Loaded Beast Rock', 45, 'Rock back smoothly at a comfortable knee depth.', ['shoulders', 'core', 'hips', 'quads'], ['Yoga Mat']),
+        ] },
+        { name: 'Easy Trunk Support', rounds: 2, restBetweenRounds: 35, restBetweenExercises: 10, exercises: [
+          ex('Ring Tuck Support Hold', 30, 'Use one stable support height and stop before the shoulders sag.', ['core', 'hip flexors', 'shoulders', 'triceps'], ['Gymnastic Rings']),
+          ex('Dead Bug with Reach', 40, 'Reach long while the low back stays heavy.', ['core', 'hip flexors'], ['Yoga Mat']),
+        ] },
+      ],
+      partingWords: 'The goal is to leave the holiday week more recovered, not less trained.',
+    },
+    4: {
+      name: 'Strict Pull Resensitization',
+      coachNotes: 'Year-end Monday at RPE 7. Return to crisp power and strict pulling after the deload. Use repeatable triples or fours and leave clear reserve for the rest of the week.',
+      circuits: [
+        { name: 'Power and Strict Pulling', rounds: 3, restBetweenRounds: 80, restBetweenExercises: 15, exercises: [
+          ex('Two-Hand Kettlebell Swing', 40, 'Use twelve crisp reps and stop before power fades.', ['glutes', 'hamstrings', 'back', 'core'], ['Kettlebell'], { targetReps: 12 }),
+          ex('Strict Pull-up Resensitization Set', 40, 'Use three to four static reps with the same clean bar path each round.', ['lats', 'back', 'biceps'], ['Pull-up Bar'], { targetReps: 4 }),
+          ex('Single-Arm Kettlebell Floor Press - Alternating', 60, 'Press six reps on the left, then switch right halfway in the proven pocket.', ['chest', 'triceps', 'shoulders', 'core'], ['Kettlebell', 'Yoga Mat'], { switchSides: true, targetReps: 6 }),
+          ex('Slow Supported Reverse Lunge - Alternating', 70, 'Use a three-second descent on the left, then switch right halfway without forcing depth.', ['quads', 'glutes', 'hamstrings', 'core'], ['Kettlebell', 'Gymnastic Rings'], { switchSides: true, targetReps: 6 }),
+        ] },
+        { name: 'Compression Reset', rounds: 2, restBetweenRounds: 40, restBetweenExercises: 10, exercises: [
+          ex('Ring L-Sit or Tuck Support', 40, 'Choose the version that keeps the shoulders tall and the breath moving.', ['core', 'hip flexors', 'shoulders', 'triceps'], ['Gymnastic Rings']),
+          ex('Heavy-Band Pallof Press - Alternating', 60, 'Press from the left anchor, then switch right halfway without rotating.', ['core', 'obliques', 'shoulders'], ['Resistance Bands'], { switchSides: true }),
+        ] },
+      ],
+      partingWords: 'Finish the year with clean markers and room to build in January.',
+    },
+  };
+  const variation = variations[phase];
+  return programmedWorkout({
+    id: `program-2026-12-${phase}-monday-strength-${date}`,
+    date,
+    slot: 'Main',
+    priority: 1,
+    coachNotes: variation.coachNotes,
+    name: `${DECEMBER_PHASE_LABELS[phase]}: ${variation.name}`,
+    description: 'A compact whole-body Monday with a feedback-informed strict-pull emphasis, kettlebell strength, lower-body control, and direct trunk work.',
+    difficulty: phase === 2 ? 'advanced' : 'intermediate',
+    targetDurationMinutes: phase === 3 ? 20 : 30,
+    estimatedCalories: phase === 3 ? 190 : 250,
+    calorieRange: phase === 3 ? { low: 150, high: 235 } : { low: 200, high: 305 },
+    focusAreas: ['strength', 'pull-up strength', 'posterior chain', 'horizontal pressing', 'trunk strength'],
+    muscleGroupsTargeted: ['glutes', 'hamstrings', 'back', 'lats', 'chest', 'quads', 'core'],
+    warmUp: decemberStrengthWarmUp('monday', phase),
+    circuits: variation.circuits,
+    coolDown: decemberStrengthCoolDown('monday'),
+    partingWords: variation.partingWords,
+  });
+}
+
+function decemberThursdayStrength(date: string, phase: DecemberPhase): ProgrammedWorkout {
+  const variations: Record<DecemberPhase, { name: string; coachNotes: string; circuits: CircuitSeed[]; partingWords: string }> = {
+    0: {
+      name: 'Post-Check Lunge and Handstand Control',
+      coachNotes: 'Bridge Thursday at RPE 6-7 after Monday’s quality check. Use controlled lower-body volume and confident handstand positions without pressing to failure.',
+      circuits: [{ name: 'Bridge Control', rounds: 3, restBetweenRounds: 60, restBetweenExercises: 12, exercises: [
+        ex('Front-Rack Reverse Lunge - Alternating', 70, 'Use six controlled reps on the left, then switch right halfway. Keep the knee tracking clean.', ['quads', 'glutes', 'hamstrings', 'core'], ['Kettlebell'], { switchSides: true, targetReps: 6 }),
+        ex('Wall Handstand Heel Pull-Away', 40, 'Float the heels only while head, neck, shoulders, wrists, and pressure all stay quiet.', ['shoulders', 'triceps', 'core'], ['Yoga Mat']),
+        ex('Band Reverse Fly', 40, 'Open the band for twelve to fifteen smooth reps with a relaxed neck.', ['rear delts', 'upper back'], ['Resistance Bands'], { targetReps: 15 }),
+        ex('Dead Bug Cross-Press', 40, 'Press hand to opposite knee while the pelvis stays quiet.', ['core', 'hip flexors'], ['Yoga Mat']),
+      ] }],
+      partingWords: 'Use the confidence from November without turning it into an overhead test.',
+    },
+    1: {
+      name: 'Tempo Lunge and Handstand Line',
+      coachNotes: 'Foundation Thursday at RPE 7. Make the 50 lb lunge more useful with slower tempo and clean reps; keep handstand work skillful and symptom-led.',
+      circuits: [
+        { name: 'Tempo Legs and Shoulder Line', rounds: 3, restBetweenRounds: 60, restBetweenExercises: 12, exercises: [
+          ex('Three-Second Front-Rack Reverse Lunge - Alternating', 80, 'Use five slow reps on the left, then switch right halfway. Add the vest only if balance and knee tracking remain easy.', ['quads', 'glutes', 'hamstrings', 'core'], ['Kettlebell', 'Weight Vest'], { switchSides: true, targetReps: 5 }),
+          ex('Wall Handstand Line Hold', 40, 'Hold a stacked line and exit for pressure, headache, neck, shoulder, or wrist warning.', ['shoulders', 'triceps', 'core'], ['Yoga Mat']),
+          ex('Band External Rotation - Alternating', 60, 'Rotate on the left, then switch right halfway with the elbow near the ribs.', ['rotator cuff', 'rear delts'], ['Resistance Bands'], { switchSides: true }),
+          ex('Short-Lever Copenhagen Plank - Alternating', 60, 'Use the knee-supported hold on the left, then switch right halfway.', ['adductors', 'obliques', 'shoulders'], ['Yoga Mat'], { switchSides: true }),
+        ] },
+        { name: 'Lower-Leg Balance', rounds: 2, restBetweenRounds: 30, restBetweenExercises: 10, exercises: [
+          ex('Wall Tibialis Raise', 40, 'Use smooth toe raises and stop for knee or shin warning.', ['tibialis anterior', 'ankles'], undefined, { targetReps: 15 }),
+          ex('Supported Cossack Rock - Alternating', 70, 'Explore the left side, then switch right halfway without forcing either knee or hamstring.', ['adductors', 'quads', 'hips', 'hamstrings'], ['Gymnastic Rings'], { switchSides: true }),
+        ] },
+      ],
+      partingWords: 'Tempo can supply the missing leg stimulus without chasing failure.',
+    },
+    2: {
+      name: 'Pistol and Pike-Press Build',
+      coachNotes: 'Build Thursday at RPE 7-8. Keep pistols to excellent low reps, use elevated pike presses for a real but controlled shoulder stimulus, and preserve direct lateral trunk work.',
+      circuits: [
+        { name: 'Low-Rep Build', rounds: 3, restBetweenRounds: 65, restBetweenExercises: 12, exercises: [
+          ex('Supported Pistol to Box - Alternating', 60, 'Use three clean reps on the left, then switch right halfway. Adjust support and box height for the knee.', ['quads', 'glutes', 'hamstrings', 'core'], ['Gymnastic Rings'], { switchSides: true, targetReps: 3 }),
+          ex('Elevated Pike Handstand Pushup', 45, 'Use six to eight controlled reps. Stop for pressure, headache, neck, shoulder, or wrist warning.', ['shoulders', 'triceps', 'upper chest', 'core'], ['Yoga Mat'], { targetReps: 8 }),
+          ex('Heavy-Band Half-Kneeling Chop - Alternating', 60, 'Chop from the left anchor, then switch right halfway with the pelvis square.', ['obliques', 'core', 'shoulders'], ['Resistance Bands', 'Yoga Mat'], { switchSides: true }),
+          ex('Band Wall Slide', 40, 'Slide overhead only through a symptom-free range with quiet ribs.', ['shoulders', 'serratus', 'upper back'], ['Resistance Bands']),
+        ] },
+        { name: 'Hip and Trunk Balance', rounds: 2, restBetweenRounds: 30, restBetweenExercises: 10, exercises: [
+          ex('Supported Hip Airplane - Alternating', 70, 'Open from the left hip, then switch right halfway without forcing hamstring range.', ['glutes', 'hamstrings', 'hips', 'core'], ['Gymnastic Rings'], { switchSides: true }),
+          ex('Side Plank Reach - Alternating', 60, 'Reach from the left side, then switch right halfway with a long trunk line.', ['obliques', 'shoulders', 'glutes'], ['Yoga Mat'], { switchSides: true }),
+        ] },
+      ],
+      partingWords: 'Build the shoulder and pistol patterns without borrowing from Friday.',
+    },
+    3: {
+      name: 'Holiday Cossack and Core Reset',
+      coachNotes: 'Optional Christmas Eve session at RPE 5-6. Keep it brief and restorative, with enough balance and trunk work to feel trained but no recovery debt.',
+      circuits: [{ name: 'Holiday Movement Reset', rounds: 2, restBetweenRounds: 55, restBetweenExercises: 12, exercises: [
+        ex('Counterbalanced Cossack Shift - Alternating', 70, 'Shift into the left side, then switch right halfway with no forced depth.', ['adductors', 'quads', 'hips', 'hamstrings'], ['Dumbbells'], { switchSides: true }),
+        ex('Wall Handstand Line Drill', 35, 'Use an easy line hold or substitute a pike hold; no pressing is required.', ['shoulders', 'triceps', 'core'], ['Yoga Mat']),
+        ex('Band Reverse Fly Easy Tempo', 40, 'Open the band slowly with a relaxed neck.', ['rear delts', 'upper back'], ['Resistance Bands']),
+        ex('Dead Bug with Reach', 40, 'Reach long while the low back stays heavy.', ['core', 'hip flexors'], ['Yoga Mat']),
+        ex('Glute Bridge March', 45, 'Alternate legs while the pelvis stays level.', ['glutes', 'hamstrings', 'core'], ['Yoga Mat']),
+      ] }],
+      partingWords: 'A short holiday reset is enough; there is no training debt.',
+    },
+    4: {
+      name: 'Year-End Movement Quality',
+      coachNotes: 'Year-end Thursday at RPE 6-7. Rehearse strong single-leg, handstand, upper-back, and trunk positions without a max test or failure work.',
+      circuits: [
+        { name: 'Quality Positions', rounds: 3, restBetweenRounds: 60, restBetweenExercises: 12, exercises: [
+          ex('Front-Rack Reverse Lunge - Alternating', 80, 'Use six to eight controlled reps on the left, then switch right halfway.', ['quads', 'glutes', 'hamstrings', 'core'], ['Kettlebell'], { switchSides: true, targetReps: 8 }),
+          ex('Wall Handstand Heel Pull-Away', 40, 'Use brief balanced floats only while every warning signal stays quiet.', ['shoulders', 'triceps', 'core'], ['Yoga Mat']),
+          ex('Band Pull-Apart', 40, 'Use fifteen smooth reps with a relaxed neck and quiet ribs.', ['rear delts', 'upper back'], ['Resistance Bands'], { targetReps: 15 }),
+          ex('Hollow Body March', 40, 'Alternate feet without lifting the low back.', ['core', 'hip flexors'], ['Yoga Mat']),
+        ] },
+        { name: 'Adductor and Calf Support', rounds: 2, restBetweenRounds: 30, restBetweenExercises: 10, exercises: [
+          ex('Supported Cossack Rock - Alternating', 70, 'Explore the left side, then switch right halfway without forcing depth.', ['adductors', 'quads', 'hips', 'hamstrings'], ['Gymnastic Rings'], { switchSides: true }),
+          ex('Two-Leg Calf Raise Easy Tempo', 40, 'Use both feet and smooth reps; stop for arch or calf warning.', ['calves', 'ankles', 'feet'], undefined, { targetReps: 15 }),
+        ] },
+      ],
+      partingWords: 'Close the year with confidence and reserve for January.',
+    },
+  };
+  const variation = variations[phase];
+  return programmedWorkout({
+    id: `program-2026-12-${phase}-thursday-strength-${date}`,
+    date,
+    slot: 'Main',
+    priority: 1,
+    coachNotes: variation.coachNotes,
+    name: `${DECEMBER_PHASE_LABELS[phase]}: ${variation.name}`,
+    description: 'A compact Thursday lower-body, handstand-skill, upper-back, and trunk session designed to complement Monday and Friday.',
+    difficulty: 'intermediate',
+    targetDurationMinutes: phase === 3 ? 18 : 28,
+    estimatedCalories: phase === 3 ? 145 : 215,
+    calorieRange: phase === 3 ? { low: 110, high: 185 } : { low: 170, high: 265 },
+    focusAreas: ['strength', 'single-leg control', 'handstand skill', 'shoulder balance', 'core'],
+    muscleGroupsTargeted: ['quads', 'glutes', 'hamstrings', 'shoulders', 'upper back', 'core'],
+    warmUp: decemberStrengthWarmUp('thursday', phase),
+    circuits: variation.circuits,
+    coolDown: decemberStrengthCoolDown('thursday'),
+    partingWords: variation.partingWords,
+  });
+}
+
+function decemberFridayStrength(date: string, phase: DecemberPhase): ProgrammedWorkout {
+  const variations: Record<DecemberPhase, { name: string; coachNotes: string; circuits: CircuitSeed[]; partingWords: string }> = {
+    0: {
+      name: 'Fixed Rings and Hanging Core',
+      coachNotes: 'Bridge Friday at RPE 7. Keep the fixed-ring pull and archer press combination that worked, then add the requested strict hanging trunk dose without repeating Thursday’s leg or handstand stress.',
+      circuits: [
+        { name: 'Fixed Rings and Ground Press', rounds: 3, restBetweenRounds: 60, restBetweenExercises: 12, exercises: [
+          ex('Chest-Height Ring Row', 45, 'Use ten to twelve strict reps at one fixed ring height.', ['lats', 'upper back', 'biceps'], ['Gymnastic Rings'], { targetReps: 12 }),
+          ex('Floor Archer Pushup - Alternating', 60, 'Use five to seven clean reps on the left, then switch right halfway.', ['chest', 'triceps', 'shoulders', 'core'], ['Yoga Mat'], { switchSides: true, targetReps: 7 }),
+          ex('Kettlebell Romanian Deadlift', 45, 'Use ten slow reps and make the 50 lb load useful through position and tempo.', ['hamstrings', 'glutes', 'back', 'core'], ['Kettlebell'], { targetReps: 10 }),
+          ex('Hanging Knee Raise or Pike', 40, 'Use strict reps with no swing and a comfortable shoulder hang.', ['core', 'hip flexors', 'lats'], ['Pull-up Bar']),
+        ] },
+        { name: 'Rotation and Hamstrings', rounds: 2, restBetweenRounds: 35, restBetweenExercises: 10, exercises: [
+          ex('Half-Kneeling 5 lb Windmill - Alternating', 60, 'Reach on the left, then switch right halfway with quiet ribs.', ['obliques', 'shoulders', 'hips'], ['Dumbbells'], { switchSides: true }),
+          ex('Fitness Ball Hamstring Curl', 45, 'Keep the hips lifted and curl smoothly.', ['hamstrings', 'glutes', 'core'], ['Fitness Ball', 'Yoga Mat']),
+        ] },
+      ],
+      partingWords: 'Finish the bridge week with the Friday pattern that earned its place.',
+    },
+    1: {
+      name: 'Ring Row and Weighted Push Foundation',
+      coachNotes: 'Foundation Friday at RPE 7-8. Use the vest because ordinary pushups were too easy, keep ring rows strict, and finish with proven posterior-chain and trunk work.',
+      circuits: [
+        { name: 'Pull, Push, and Hinge', rounds: 3, restBetweenRounds: 60, restBetweenExercises: 12, exercises: [
+          ex('Chest-Height Ring Row with Pause', 45, 'Use eight to ten reps with a one-second squeeze at one fixed ring height.', ['lats', 'upper back', 'biceps'], ['Gymnastic Rings'], { targetReps: 10 }),
+          ex('Weighted Vest Tempo Pushup', 45, 'Use eight to twelve clean reps with a two-second descent; remove the vest before the plank changes.', ['chest', 'triceps', 'shoulders', 'core'], ['Weight Vest', 'Yoga Mat'], { targetReps: 10 }),
+          ex('Kettlebell High Pull Technique', 40, 'Drive from the legs for eight crisp reps and keep the bell close.', ['glutes', 'hamstrings', 'upper back', 'shoulders'], ['Kettlebell'], { targetReps: 8 }),
+          ex('Fitness Ball Stir-the-Pot', 40, 'Make small circles with quiet ribs and hips.', ['core', 'shoulders'], ['Fitness Ball', 'Yoga Mat']),
+        ] },
+        { name: 'Support and Posture', rounds: 2, restBetweenRounds: 35, restBetweenExercises: 10, exercises: [
+          ex('Ring Tuck Support Hold', 35, 'Use one stable support height and stop before the shoulders sag.', ['core', 'hip flexors', 'shoulders', 'triceps'], ['Gymnastic Rings']),
+          ex('Prone Swimmer', 45, 'Sweep slowly with a relaxed neck and only symptom-free shoulder range.', ['upper back', 'rear delts', 'shoulders'], ['Yoga Mat']),
+        ] },
+      ],
+      partingWords: 'Use load where it is useful and keep every rep owned.',
+    },
+    2: {
+      name: 'Archer Pull and Weighted Press Build',
+      coachNotes: 'Build Friday at RPE 8. Keep archer rows at demanding but repeatable sets of four to five per side, make pressing appropriately hard with the vest, and preserve a strict trunk finish.',
+      circuits: [
+        { name: 'Archer Pull and Loaded Press', rounds: 3, restBetweenRounds: 65, restBetweenExercises: 12, exercises: [
+          ex('Chest-Height Ring Archer Row - Alternating', 60, 'Use four to five strict reps on the left, then switch right halfway at one fixed ring height.', ['lats', 'upper back', 'biceps', 'core'], ['Gymnastic Rings'], { switchSides: true, targetReps: 5 }),
+          ex('Weighted Vest Floor Pushup', 45, 'Use eight to twelve crisp reps and remove the vest before speed or plank changes.', ['chest', 'triceps', 'shoulders', 'core'], ['Weight Vest', 'Yoga Mat'], { targetReps: 10 }),
+          ex('Kettlebell High Pull Technique', 40, 'Use eight explosive but controlled reps driven by the legs.', ['glutes', 'hamstrings', 'upper back', 'shoulders'], ['Kettlebell'], { targetReps: 8 }),
+          ex('Fitness Ball Body Saw', 40, 'Use a short controlled range with the ribs down.', ['core', 'shoulders'], ['Fitness Ball', 'Yoga Mat']),
+        ] },
+        { name: 'Hanging and Carry Finish', rounds: 2, restBetweenRounds: 40, restBetweenExercises: 10, exercises: [
+          ex('Hanging Knee Raise or Pike', 40, 'Use strict reps without swinging and stop before grip or shoulder position changes.', ['core', 'hip flexors', 'lats'], ['Pull-up Bar']),
+          ex('Kettlebell Suitcase March - Alternating', 60, 'March with the bell on the left, then switch right halfway without leaning.', ['core', 'obliques', 'hips', 'shoulders'], ['Kettlebell'], { switchSides: true }),
+        ] },
+      ],
+      partingWords: 'Friday can be hard without becoming another vertical-pull day.',
+    },
+    3: {
+      name: 'Holiday Ring Pull and Core Deload',
+      coachNotes: 'Optional Christmas Day session at RPE 5-6. Use easy fixed-ring pulling, a comfortable press, hinge, and trunk work; stop early if the holiday schedule or recovery calls for it.',
+      circuits: [{ name: 'Holiday Fixed-Height Deload', rounds: 2, restBetweenRounds: 60, restBetweenExercises: 15, exercises: [
+        ex('Chest-Height Ring Row Easy Tempo', 45, 'Use eight smooth reps at one fixed height with several still available.', ['lats', 'upper back', 'biceps'], ['Gymnastic Rings'], { targetReps: 8 }),
+        ex('Floor Archer Pushup Easy Range - Alternating', 60, 'Use a comfortable range on the left, then switch right halfway.', ['chest', 'triceps', 'shoulders', 'core'], ['Yoga Mat'], { switchSides: true }),
+        ex('Kettlebell Deadlift', 45, 'Use eight smooth reps with the bell close.', ['glutes', 'hamstrings', 'back', 'core'], ['Kettlebell'], { targetReps: 8 }),
+        ex('Bird Dog with Reach - Alternating', 60, 'Reach on the left, then switch right halfway without rotating.', ['core', 'glutes', 'shoulders'], ['Yoga Mat'], { switchSides: true }),
+        ex('Prone Swimmer', 40, 'Move through a small comfortable range with a relaxed neck.', ['upper back', 'rear delts', 'shoulders'], ['Yoga Mat']),
+      ] }],
+      partingWords: 'A compact holiday muscle signal is enough.',
+    },
+    4: {
+      name: 'New-Year-Eve Complement',
+      coachNotes: 'Unused December fallback: a complementary RPE 6-7 ring, hinge, and trunk session if the calendar extends. It is intentionally submaximal after Thursday.',
+      circuits: [{ name: 'Complementary Reset', rounds: 2, restBetweenRounds: 60, restBetweenExercises: 12, exercises: [
+        ex('Chest-Height Ring Row', 45, 'Use ten clean reps at one fixed height.', ['lats', 'upper back', 'biceps'], ['Gymnastic Rings'], { targetReps: 10 }),
+        ex('Floor Pushup Easy Tempo', 40, 'Use eight controlled reps with reserve.', ['chest', 'triceps', 'core'], ['Yoga Mat'], { targetReps: 8 }),
+        ex('Kettlebell Romanian Deadlift', 45, 'Use ten smooth reps.', ['hamstrings', 'glutes', 'back', 'core'], ['Kettlebell'], { targetReps: 10 }),
+        ex('Cross-Body Dead Bug', 40, 'Reach opposite arm and leg with quiet ribs.', ['core', 'hip flexors'], ['Yoga Mat']),
+      ] }],
+      partingWords: 'Keep the year-end work complementary and clean.',
+    },
+  };
+  const variation = variations[phase];
+  return programmedWorkout({
+    id: `program-2026-12-${phase}-friday-strength-${date}`,
+    date,
+    slot: 'Main',
+    priority: 1,
+    coachNotes: variation.coachNotes,
+    name: `${DECEMBER_PHASE_LABELS[phase]}: ${variation.name}`,
+    description: 'A complementary Friday using fixed-height rings, appropriately loaded horizontal pressing, posterior-chain work, and direct trunk training.',
+    difficulty: phase === 2 ? 'advanced' : 'intermediate',
+    targetDurationMinutes: phase === 3 ? 20 : 30,
+    estimatedCalories: phase === 3 ? 175 : 240,
+    calorieRange: phase === 3 ? { low: 135, high: 220 } : { low: 190, high: 295 },
+    focusAreas: ['strength', 'horizontal pulling', 'horizontal pressing', 'posterior chain', 'core'],
+    muscleGroupsTargeted: ['back', 'lats', 'chest', 'triceps', 'glutes', 'hamstrings', 'core'],
+    warmUp: decemberStrengthWarmUp('friday', phase),
+    circuits: variation.circuits,
+    coolDown: decemberStrengthCoolDown('friday'),
+    partingWords: variation.partingWords,
+  });
+}
+
+function decemberClimbingWarmup(
+  date: string,
+  phase: DecemberPhase,
+  style: DecemberClimbingStyle,
+  sunday = false
+): ProgrammedWorkout {
+  const base = novemberClimbingWarmup(date, decemberTemplatePhase(phase), style, sunday);
+  const id = `program-2026-12-${phase}-${sunday ? 'sunday' : 'wednesday'}-climbing-${style}-${date}`;
+  const baseName = base.workout.name.replace(/^[^:]+:\s*/, '');
+  return {
+    ...base,
+    id,
+    coachNotes: `${DECEMBER_PHASE_LABELS[phase]} climbing primer. Keep this low fatigue: use easy recruitment, quiet positions, and no aggressive finger, elbow, right-biceps, head, neck, shoulder, or left-foot-arch loading.`,
+    workout: {
+      ...base.workout,
+      id,
+      name: `${DECEMBER_PHASE_LABELS[phase]}: ${baseName}`,
+    },
+  };
+}
+
+function decemberAntagonistSnack(date: string, phase: DecemberPhase): ProgrammedWorkout {
+  const base = novemberAntagonistSnack(date, decemberTemplatePhase(phase));
+  const id = `program-2026-12-${phase}-wednesday-antagonist-${date}`;
+  return {
+    ...base,
+    id,
+    coachNotes: 'Optional low-fatigue upper-back, external-rotation, and floor-trunk balance. Skip it when climbing volume or recovery already supplies enough work.',
+    workout: { ...base.workout, id, name: `${DECEMBER_PHASE_LABELS[phase]}: Band and Floor Posture Snack` },
+  };
+}
+
+function decemberZone2(date: string, phase: DecemberPhase): ProgrammedWorkout {
+  const base = novemberZone2(date, decemberTemplatePhase(phase));
+  const id = `program-2026-12-${phase}-winter-zone-2-${date}`;
+  return {
+    ...base,
+    id,
+    coachNotes: `${DECEMBER_PHASE_LABELS[phase]} Zone 2. Choose a brisk walk, easy run-walk, indoor march, or comfortable-weather ride and keep full-sentence conversation possible. Consistency supports the health and body-composition goals; do not turn this into a compensation workout.`,
+    workout: {
+      ...base.workout,
+      id,
+      name: `${DECEMBER_PHASE_LABELS[phase]}: Winter Zone 2`,
+      description: 'A weather-independent conversational aerobic anchor. Choose walking, indoor marching, easy run-walk, or a comfortable ride without chasing pace.',
+      partingWords: 'Boring, repeatable aerobic work is the win today.',
+    },
+  };
+}
+
+function decemberMobilitySnack(date: string, phase: DecemberPhase, sunday = false): ProgrammedWorkout {
+  const base = novemberMobilitySnack(date, decemberTemplatePhase(phase), sunday);
+  const id = `program-2026-12-${phase}-${sunday ? 'sunday' : 'tuesday'}-mobility-${date}`;
+  return {
+    ...base,
+    id,
+    workout: {
+      ...base.workout,
+      id,
+      name: `${DECEMBER_PHASE_LABELS[phase]}: ${sunday ? 'Post-Climb Downshift' : 'Aerobic-Day Mobility Reset'}`,
+    },
+  };
+}
+
+function decemberJumpRopeVo2(date: string, phase: DecemberPhase): ProgrammedWorkout {
+  const base = novemberJumpRopeVo2(date, decemberTemplatePhase(phase));
+  const id = `program-2026-12-${phase}-jump-rope-${phase === 3 ? '4x3' : '4x4'}-${date}`;
+  return {
+    ...base,
+    id,
+    coachNotes: phase === 3
+      ? 'Holiday consolidation: use four 3-minute rope intervals around RPE 7 with upright walking recovery. March instead if the left arch, calves, shins, coordination, space, or weather make rope a poor choice.'
+      : 'Controlled four-by-four high-aerobic work around RPE 8. Progress repeatable coordination rather than reckless speed, recover upright, and march instead for left-arch, calf, shin, space, or weather warning.',
+    workout: {
+      ...base.workout,
+      id,
+      name: phase === 3
+        ? 'December Holiday Rope Consolidation: 4 × 3 Minutes'
+        : `${DECEMBER_PHASE_LABELS[phase]} Jump-Rope VO₂: 4 × 4 Minutes`,
+    },
+  };
+}
+
+function buildDecemberWeek(
+  startDate: string,
+  phase: DecemberFullPhase,
+  wednesdayStyle: DecemberClimbingStyle,
+  sundayStyle: DecemberClimbingStyle
+): ProgrammedWorkout[] {
+  return [
+    decemberMondayStrength(startDate, phase),
+    decemberZone2(addDays(startDate, 1), phase),
+    decemberMobilitySnack(addDays(startDate, 1), phase),
+    decemberClimbingWarmup(addDays(startDate, 2), phase, wednesdayStyle),
+    decemberAntagonistSnack(addDays(startDate, 2), phase),
+    decemberThursdayStrength(addDays(startDate, 3), phase),
+    decemberFridayStrength(addDays(startDate, 4), phase),
+    decemberJumpRopeVo2(addDays(startDate, 5), phase),
+    decemberClimbingWarmup(addDays(startDate, 6), phase, sundayStyle, true),
+    decemberMobilitySnack(addDays(startDate, 6), phase, true),
+  ];
+}
+
+const DECEMBER_OPENING_PROGRAMMED_WORKOUTS: ProgrammedWorkout[] = [
+  decemberZone2('2026-12-01', 0),
+  decemberMobilitySnack('2026-12-01', 0),
+  decemberClimbingWarmup('2026-12-02', 0, 'footwork'),
+  decemberAntagonistSnack('2026-12-02', 0),
+  decemberThursdayStrength('2026-12-03', 0),
+  decemberFridayStrength('2026-12-04', 0),
+  decemberJumpRopeVo2('2026-12-05', 0),
+  decemberClimbingWarmup('2026-12-06', 0, 'tension', true),
+  decemberMobilitySnack('2026-12-06', 0, true),
+];
+
+const DECEMBER_FULL_WEEKS_PROGRAMMED_WORKOUTS: ProgrammedWorkout[] = [
+  ...buildDecemberWeek('2026-12-07', 1, 'compression', 'flow'),
+  ...buildDecemberWeek('2026-12-14', 2, 'tension', 'footwork'),
+  ...buildDecemberWeek('2026-12-21', 3, 'flow', 'compression'),
+];
+
+const DECEMBER_CLOSING_PROGRAMMED_WORKOUTS: ProgrammedWorkout[] = [
+  decemberMondayStrength('2026-12-28', 4),
+  decemberZone2('2026-12-29', 4),
+  decemberMobilitySnack('2026-12-29', 4),
+  decemberClimbingWarmup('2026-12-30', 4, 'footwork'),
+  decemberAntagonistSnack('2026-12-30', 4),
+  decemberThursdayStrength('2026-12-31', 4),
+];
+
+const DECEMBER_PROGRAMMED_WORKOUTS: ProgrammedWorkout[] = [
+  ...DECEMBER_OPENING_PROGRAMMED_WORKOUTS,
+  ...DECEMBER_FULL_WEEKS_PROGRAMMED_WORKOUTS,
+  ...DECEMBER_CLOSING_PROGRAMMED_WORKOUTS,
+];
+
 function buildTrainingWeek(startDate: string, phase: Phase, includeWeekend: boolean): ProgrammedWorkout[] {
   const monday = startDate;
   const tuesday = addDays(startDate, 1);
@@ -5851,7 +6301,7 @@ function buildTrainingWeek(startDate: string, phase: Phase, includeWeekend: bool
 }
 
 export const PROGRAM_START_DATE = '2026-06-29';
-export const PROGRAM_END_DATE = '2026-11-30';
+export const PROGRAM_END_DATE = '2026-12-31';
 
 const BASE_PROGRAMMED_WORKOUTS: ProgrammedWorkout[] = [
   ...buildTrainingWeek('2026-06-29', 1, true),
@@ -5871,6 +6321,7 @@ export const PROGRAMMED_WORKOUTS: ProgrammedWorkout[] = [
   ...SEPTEMBER_PROGRAMMED_WORKOUTS,
   ...OCTOBER_PROGRAMMED_WORKOUTS,
   ...NOVEMBER_PROGRAMMED_WORKOUTS,
+  ...DECEMBER_PROGRAMMED_WORKOUTS,
 ].sort((a, b) => a.date.localeCompare(b.date) || a.priority - b.priority);
 
 export function getProgrammedWorkoutsForDate(date: Date | string = new Date()): ProgrammedWorkout[] {
