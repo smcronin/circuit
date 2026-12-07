@@ -104,14 +104,15 @@ async function main() {
       assert.equal((await approved({}, {}, runtime(sql,fetcher,env).load('api/ai.ts').default)).status,503);
     }
     assert.equal(calls.length,0);
-    for (const invalid of [{ limit:null },{ limit:6 },{ limit_reset:'daily' },{ expires_at:null },
+    for (const invalid of [{ limit:null },{ limit:6 },{ limit_reset:'daily' },{ limit_reset:'weekly' },{ expires_at:null },
+      { limit_reset:'monthly', expires_at:undefined },{ limit_reset:'monthly', expires_at:'invalid' },
       { expires_at:new Date(Date.now()-1).toISOString() },{ expires_at:new Date(Date.now()+91*86400000).toISOString() },
       { is_management_key:true },{ limit_remaining:0 }]) {
       keyOverrides=invalid;
       assert.equal((await approved()).status,503);
     }
     assert(calls.every(call=>call.url.endsWith('/key')));
-    keyOverrides={}; calls=[];
+    keyOverrides={limit_reset:'monthly',expires_at:null}; calls=[];
     const id = randomUUID();
     const first = await approved({ requestId:id });
     assert.equal(first.status,200);
@@ -144,6 +145,13 @@ async function main() {
     assert.equal((await approved()).status,200,'UTC day rolls over');
     await db.exec('UPDATE circuit_ai_budget SET reserved_micros=4999999,last_started_at=NULL');
     assert.equal((await approved()).body.error,'budget_exhausted');
+    await db.exec(fs.readFileSync(path.join(root,'db/ai.sql'),'utf8'));
+    assert.equal((await approved()).body.error,'budget_exhausted','migration preserves existing monthly spend');
+    await db.exec("UPDATE circuit_ai_budget SET month=(month-interval '1 month')::date,day=day-1");
+    assert.equal((await approved()).status,200,'the approved monthly allowance rolls over in UTC');
+    const afterRollover=(await db.query('SELECT reserved_micros FROM circuit_ai_budget')).rows[0];
+    assert(Number(afterRollover.reserved_micros)<200000,'only the new reservation is charged to the new month');
+    assert.deepEqual((await approved({requestId:id})).body,first.body,'old request replay remains cached after rollover');
     const reserved = (await db.query('SELECT count(*) FROM circuit_ai_requests')).rows[0].count;
     assert(Number(reserved)>=6,'failures retain reservations');
     const clientCalls=[];

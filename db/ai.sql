@@ -9,6 +9,9 @@ CREATE TABLE IF NOT EXISTS circuit_ai_budget (
   last_started_at timestamptz
 );
 -- next statement
+ALTER TABLE circuit_ai_budget ADD COLUMN IF NOT EXISTS month date NOT NULL
+  DEFAULT date_trunc('month', now() AT TIME ZONE 'UTC')::date;
+-- next statement
 INSERT INTO circuit_ai_budget(singleton) VALUES (true) ON CONFLICT DO NOTHING;
 -- next statement
 CREATE TABLE IF NOT EXISTS circuit_ai_requests (
@@ -29,6 +32,7 @@ DECLARE
   budget circuit_ai_budget%ROWTYPE;
   previous circuit_ai_requests%ROWTYPE;
   today date := (clock_timestamp() AT TIME ZONE 'UTC')::date;
+  this_month date := date_trunc('month', today)::date;
 BEGIN
   SELECT * INTO STRICT budget FROM circuit_ai_budget WHERE singleton FOR UPDATE;
   SELECT * INTO previous FROM circuit_ai_requests WHERE id = request_id;
@@ -37,6 +41,9 @@ BEGIN
       RETURN jsonb_build_object('status','conflict');
     END IF;
     RETURN jsonb_build_object('status',previous.status,'response',previous.response);
+  END IF;
+  IF budget.month < this_month THEN
+    budget.reserved_micros := 0;
   END IF;
   IF reserve_micros < 1 OR reserve_micros > 200000 OR
      budget.reserved_micros + reserve_micros > 5000000 THEN
@@ -50,7 +57,8 @@ BEGIN
   INSERT INTO circuit_ai_requests(id,owner_hash,input_hash,operation,reserved_micros)
   VALUES (request_id,request_owner,request_hash,request_operation,reserve_micros);
   UPDATE circuit_ai_budget SET
-    reserved_micros = reserved_micros + reserve_micros,
+    reserved_micros = budget.reserved_micros + reserve_micros,
+    month = this_month,
     daily_requests = CASE WHEN day = today THEN daily_requests + 1 ELSE 1 END,
     day = today, active_request = request_id,
     lease_until = clock_timestamp() + interval '2 minutes', last_started_at = clock_timestamp()

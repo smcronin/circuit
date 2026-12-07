@@ -22,24 +22,30 @@ the same approved-device cookie. Errors return fixed codes with no upstream deta
 
 Before every paid call, the server reads OpenRouter's current-key endpoint and
 requires a non-management key with a positive credit limit no greater than $5,
-no automatic limit reset, sufficient remaining allowance, and an expiry within
-90 days. Missing configuration, preview deployments, invalid limits, provider
+sufficient remaining allowance, and either a monthly reset or no reset. Seth
+explicitly approved the existing $5-per-month key without expiry on December 7,
+2026. A monthly key may therefore have no expiry; any configured expiry must be
+in the future and within 90 days. A non-resetting key still requires that expiry.
+Daily and weekly resets are rejected. Missing configuration, preview deployments, invalid limits, provider
 failures and unavailable database controls all fail closed.
 
 `db/ai.sql` provides a shared database lock, a two-minute concurrency lease, a
 three-second minimum interval and ten attempts per UTC day across all approved
-devices and server instances. The lifetime pilot allowance is $5 in conservative
+devices and server instances. The monthly allowance is $5 in conservative
 maximum-cost reservations. Input bytes plus framing overhead, fixed output tokens,
 and maximum provider prices determine each reservation. Reservations persist even
-on failure or an uncertain network result. Automatic budget replenishment is absent.
-The upstream timeout is 40 seconds. A replayed request ID returns its saved result
+on failure or an uncertain network result. Failed calls do not replenish the allowance.
+The allowance resets on the first day of each UTC calendar month under the same
+database lock; the request ledger retains prior-month reservations. Reapplying
+the migration never resets spend. The upstream timeout is 40 seconds. A replayed request ID returns its saved result
 without another paid request. Failed/pending IDs cannot spend again. Only request
 hashes and completed outputs are stored in the AI ledger, never keys or input prompts.
 
 ## Configure or replace the production key
 
-1. Create a dedicated Circuit OpenRouter key with a $5 total credit limit, no reset,
-   and a 30-day expiry. Keep account Auto Top-Up disabled. Include BYOK usage in
+1. Use a dedicated Circuit OpenRouter key with a $5 monthly credit limit. Seth
+   approved this configuration without expiry. A $5 total cap with a 30-day
+   expiry is also supported. Keep account Auto Top-Up disabled. Include BYOK usage in
    the provider limit if using provider-owned credentials. Never share this key
    with another project or environment.
 2. Enter it directly in Vercel as `OPENROUTER_API_KEY`, Secret/Sensitive, Production
@@ -48,8 +54,8 @@ hashes and completed outputs are stored in the AI ledger, never keys or input pr
 3. Apply `db/ai.sql` once through `node scripts/migrate-ai.cjs`, supplying the existing
    database URL through private stdin. The migration is transactional, additive and
    idempotent. It never resets the existing allowance or changes workout records.
-4. When a key expires or the allowance is used, review usage before replacing the
-   key or adjusting the database allowance. Revoke an exposed key at OpenRouter
+4. When a key expires, review usage before replacing it. Monthly spending resets
+   automatically; review usage before increasing either cap. Revoke an exposed key at OpenRouter
    immediately. Old deployments retain their environment values until revoked.
 
 ## Release gate
@@ -87,7 +93,7 @@ credentials private or authenticate a caller. Do not bypass a failed release gat
   secret embedded in the application.
 - Persistent per-user and global rate/concurrency limits across server instances;
   request size limits, model allowlist, output-token cap, bounded timeout/retries.
-- Verified OpenRouter key spending limit and expiry. Use organization guardrails
+- Verified OpenRouter key spending limit and the approved reset/expiry policy. Use organization guardrails
   where available to restrict models and aggregate spend. Alerts supplement a
   hard cap; they do not replace it. Review automatic credit top-ups separately.
 - Default off without complete configuration. Failed auth, absent limits, or

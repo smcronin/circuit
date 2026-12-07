@@ -27,10 +27,14 @@ export function completionPolicy(operation: string, prompt: string) {
 
 export function safeProviderKey(data: Record<string, unknown>, reserveMicros: number, now = Date.now()) {
   const expiry = typeof data.expires_at === 'string' ? Date.parse(data.expires_at) : NaN;
-  return typeof data.limit === 'number' && Number.isFinite(data.limit) && data.limit > 0 && data.limit <= 5 &&
-    data.limit_reset === null && data.is_management_key === false && data.is_provisioning_key !== true &&
-    typeof data.limit_remaining === 'number' && data.limit_remaining >= reserveMicros / 1_000_000 &&
+  // Seth approved this project's $5 monthly key without an expiry on Dec 7, 2026.
+  const monthly = data.limit_reset === 'monthly';
+  const safeExpiry = monthly && data.expires_at === null ||
     expiry > now + 60000 && expiry <= now + 90 * 86400000;
+  return typeof data.limit === 'number' && Number.isFinite(data.limit) && data.limit > 0 && data.limit <= 5 &&
+    (data.limit_reset === null || monthly) && data.is_management_key === false && data.is_provisioning_key !== true &&
+    typeof data.limit_remaining === 'number' && data.limit_remaining >= reserveMicros / 1_000_000 &&
+    safeExpiry;
 }
 
 export function containsPrivateValue(value: string) {
