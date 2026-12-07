@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const ts = require('typescript');
 
 const publicCredentialName = /\b(?:EXPO_PUBLIC_|NEXT_PUBLIC_|VITE_|REACT_APP_|PUBLIC_)[A-Z0-9_]*(?:API_KEY|SECRET|PASSWORD|PRIVATE_KEY|ACCESS_TOKEN|DATABASE_URL)\b/g;
 const SECRET_RULES = [
@@ -73,9 +74,10 @@ function scan(root, bundle) {
     }
   }
   const privateValues = Object.entries(env).filter(([name, value]) =>
-    /(?:SECRET|PASSWORD|PRIVATE_KEY|API_KEY|ACCESS_TOKEN|DATABASE_URL|POSTGRES_URL)/i.test(name)
+    /(?:SECRET|PASSWORD|PRIVATE_KEY|API_KEY|TOKEN|DATABASE_URL|POSTGRES_URL)/i.test(name)
     && typeof value === 'string' && value.length >= 12
-  ).map(([, value]) => value);
+  ).flatMap(([, value]) => [value, encodeURIComponent(value), Buffer.from(value).toString('base64')]);
+  const compilerOptions = { baseUrl: root, paths: { '@/*': ['src/*'] }, moduleResolution: ts.ModuleResolutionKind.NodeJs };
   for (const file of new Set(files)) {
     if (!fs.existsSync(file) || !fs.lstatSync(file).isFile()) continue;
     const rel = path.relative(root, file).replaceAll('\\', '/');
@@ -84,6 +86,21 @@ function scan(root, bundle) {
     const content = bytes.toString('utf8');
     const executable = /\.(?:[cm]?[jt]sx?|json|html|ya?ml|sh|ps1)$/i.test(file);
     findings.push(...inspectText(content, rel, Boolean(bundle) || executable));
+    if (!bundle && /^(?:app|src)\//.test(rel) && /\.[jt]sx?$/.test(file)) {
+      for (const imported of ts.preProcessFile(content, true, true).importedFiles) {
+        const resolved = ts.resolveModuleName(imported.fileName, file, compilerOptions, ts.sys).resolvedModule;
+        const dependency = resolved && path.relative(root, resolved.resolvedFileName).replaceAll('\\', '/');
+        if (dependency && /^(?:server|api)\//.test(dependency) || imported.fileName === '@neondatabase/serverless') {
+          findings.push({ file: rel, line: 0, rule: 'Server module imported by frontend' });
+        }
+      }
+      if (/\b(?:OPENROUTER_API_KEY|DATABASE_URL|POSTGRES_URL|NEON_DATABASE_URL)\b/.test(content) || /openrouter\.ai\/api\//i.test(content)) {
+        findings.push({ file: rel, line: 0, rule: 'Private provider or database configuration in frontend' });
+      }
+    }
+    if (bundle && /\bOPENROUTER_API_KEY\b|openrouter\.ai\/api\//i.test(content)) {
+      findings.push({ file: rel, line: 0, rule: 'Server AI integration in public artifacts' });
+    }
     if (bundle && privateValues.some(value => content.includes(value))) findings.push({ file: rel, line: 0, rule: 'Configured private environment value in bundle' });
   }
   return { files: files.length, findings };

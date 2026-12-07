@@ -1,8 +1,7 @@
 import { LLMWorkoutResponse, ManualWorkoutMetadataResponse } from '@/types/llm';
 import { GeneratedWorkout, Exercise, Circuit, WarmUpSection, CoolDownSection, EquipmentItem } from '@/types/workout';
-import { buildPrompt, getSystemPrompt, GenerationContext, getManualWorkoutSystemPrompt, buildManualWorkoutPrompt, ManualWorkoutPromptInput } from './prompts';
+import { buildPrompt, GenerationContext, buildManualWorkoutPrompt, ManualWorkoutPromptInput } from './prompts';
 import { uuid } from '@/utils/uuid';
-import { OPENROUTER_MODELS } from './models';
 import { requestAICompletion } from './request';
 
 const JSON_PARSE_ATTEMPTS = 2;
@@ -15,10 +14,8 @@ class LLMResponseParseError extends Error {
 }
 
 interface JsonCompletionOptions {
-  title: string;
-  systemPrompt: string;
+  operation: 'workout' | 'metadata';
   userPrompt: string;
-  maxTokens: number;
 }
 
 async function requestJsonCompletion(
@@ -30,13 +27,8 @@ async function requestJsonCompletion(
     : '';
 
   const data = await requestAICompletion({
-    model: OPENROUTER_MODELS.workoutGeneration,
-    messages: [
-      { role: 'system', content: options.systemPrompt },
-      { role: 'user', content: options.userPrompt + retryInstruction },
-    ],
-    response_format: { type: 'json_object' },
-    max_tokens: options.maxTokens,
+    operation: options.operation,
+    prompt: options.userPrompt + retryInstruction,
   });
   const content = data.choices[0]?.message?.content;
 
@@ -99,10 +91,8 @@ export async function generateWorkout(
   const prompt = buildPrompt(context);
   const llmResponse = await requestAndParseJson(
     {
-      title: 'Circuit Workout Generator',
-      systemPrompt: getSystemPrompt(),
+      operation: 'workout',
       userPrompt: prompt,
-      maxTokens: 4096,
     },
     (content) => parseAndValidateResponse(content, context.includeWarmup, context.includeCooldown)
   );
@@ -266,10 +256,8 @@ export async function generateManualWorkoutMetadata(
   const prompt = buildManualWorkoutPrompt(input);
   return requestAndParseJson(
     {
-      title: 'Circuit Manual Workout Analyzer',
-      systemPrompt: getManualWorkoutSystemPrompt(),
+      operation: 'metadata',
       userPrompt: prompt,
-      maxTokens: 1024,
     },
     (content) => parseManualWorkoutResponse(content, input.durationMinutes)
   );

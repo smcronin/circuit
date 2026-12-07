@@ -2,7 +2,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const ts = require('typescript');
 const { inspectText, scan } = require('./check-secrets.cjs');
 
 (async () => {
@@ -24,6 +23,15 @@ const { inspectText, scan } = require('./check-secrets.cjs');
     fs.writeFileSync(path.join(root, '.env.local'), '');
     fs.writeFileSync(path.join(root, 'dist', 'app.js'), 'console.log("safe")');
     assert.equal(scan(root, 'dist').findings.length, 0);
+    fs.writeFileSync(path.join(root, '.env.local'), `OPENROUTER_API_KEY=${fakeKey}`);
+    fs.writeFileSync(path.join(root, 'dist', 'app.js.map'), Buffer.from(fakeKey).toString('base64'));
+    assert(scan(root, 'dist').findings.some(x => x.rule === 'Configured private environment value in bundle'));
+    fs.unlinkSync(path.join(root, 'dist', 'app.js.map'));
+    fs.mkdirSync(path.join(root, 'src'));
+    fs.mkdirSync(path.join(root, 'server'));
+    fs.writeFileSync(path.join(root, 'server', 'example.ts'), 'export const safe = 1;');
+    fs.writeFileSync(path.join(root, 'src', 'example.ts'), "export { safe } from '../server/example';");
+    assert(scan(root).findings.some(x => x.rule === 'Server module imported by frontend'));
     assert.throws(() => scan(root, 'missing'));
   } finally {
     // Only the exact temporary test directory created above; no project data.
@@ -31,18 +39,5 @@ const { inspectText, scan } = require('./check-secrets.cjs');
     assert(path.basename(root).startsWith('circuit-security-'));
     fs.rmSync(root, { recursive: true, force: true });
   }
-  const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src/services/openrouter/request.ts'), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  const mod = { exports: {} };
-  new Function('exports', 'module', code)(mod.exports, mod);
-  const oldFetch = global.fetch;
-  let networkCalls = 0;
-  global.fetch = async () => { networkCalls++; throw new Error('Unexpected network request'); };
-  try {
-    assert.equal(mod.exports.AI_FEATURES_AVAILABLE, false);
-    await assert.rejects(mod.exports.requestAICompletion({}), /temporarily paused/);
-    assert.equal(networkCalls, 0);
-  } finally { global.fetch = oldFetch; }
-  console.log('Security regression checks passed: source, env, bundle, redaction, fail-closed AI without network.');
+  console.log('Security regression checks passed: source, env, bundle and redacted diagnostics.');
 })().catch(error => { console.error(error.message); process.exitCode = 1; });

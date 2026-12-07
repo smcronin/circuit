@@ -1,10 +1,56 @@
 # Circuit security controls
 
-AI requests are paused as of November 2, 2026. The previous browser-side
+AI requests use an authenticated server endpoint as of December 7, 2026. The previous browser-side
 provider integration exposed a credential through an Expo public environment
 variable. The retired key must never be reused. Clearing an environment variable
 does not remove it from already-built deployments, browser caches, or native apps;
 provider revocation is essential.
+
+## Current AI access
+
+`POST /api/ai` implements workout generation, manual/recorded-workout metadata,
+and history summaries. It authenticates the approved device with the existing
+HTTP-only, Secure, SameSite=Strict weight-device cookie and verifies its owner
+against the singleton account. The profile ID and public device code alone grant
+no access. Device approval and revocation follow `docs/weight-context.md`.
+
+The server fixes the model, system prompts, output limits, provider pricing caps,
+and allowed operations. The browser supplies a bounded workout prompt. No provider
+authorization, URL, model, token limit, tool call or other upstream option is accepted
+from the client. Cross-origin browser requests are rejected. Native clients use
+the same approved-device cookie. Errors return fixed codes with no upstream details.
+
+Before every paid call, the server reads OpenRouter's current-key endpoint and
+requires a non-management key with a positive credit limit no greater than $5,
+no automatic limit reset, sufficient remaining allowance, and an expiry within
+90 days. Missing configuration, preview deployments, invalid limits, provider
+failures and unavailable database controls all fail closed.
+
+`db/ai.sql` provides a shared database lock, a two-minute concurrency lease, a
+three-second minimum interval and ten attempts per UTC day across all approved
+devices and server instances. The lifetime pilot allowance is $5 in conservative
+maximum-cost reservations. Input bytes plus framing overhead, fixed output tokens,
+and maximum provider prices determine each reservation. Reservations persist even
+on failure or an uncertain network result. Automatic budget replenishment is absent.
+The upstream timeout is 40 seconds. A replayed request ID returns its saved result
+without another paid request. Failed/pending IDs cannot spend again. Only request
+hashes and completed outputs are stored in the AI ledger, never keys or input prompts.
+
+## Configure or replace the production key
+
+1. Create a dedicated Circuit OpenRouter key with a $5 total credit limit, no reset,
+   and a 30-day expiry. Keep account Auto Top-Up disabled. Include BYOK usage in
+   the provider limit if using provider-owned credentials. Never share this key
+   with another project or environment.
+2. Enter it directly in Vercel as `OPENROUTER_API_KEY`, Secret/Sensitive, Production
+   only. Provider values must never have a public framework prefix. Redeploy to
+   apply an environment change, then verify the deployed authorized workflow.
+3. Apply `db/ai.sql` once through `node scripts/migrate-ai.cjs`, supplying the existing
+   database URL through private stdin. The migration is transactional, additive and
+   idempotent. It never resets the existing allowance or changes workout records.
+4. When a key expires or the allowance is used, review usage before replacing the
+   key or adjusting the database allowance. Revoke an exposed key at OpenRouter
+   immediately. Old deployments retain their environment values until revoked.
 
 ## Release gate
 
@@ -12,6 +58,17 @@ Run `npm run security:test`, `npx tsc --noEmit`, and `npm run build:web`.
 Vercel invokes `build:web`, which rejects recognizable literal credentials and
 secret-bearing public variable names before export, then inspects all output
 files and source maps for credentials and configured private environment values.
+The Expo subprocess receives an environment with private credentials removed and
+dotenv loading disabled. The server runtime retains its separately supplied secrets.
+Frontend imports of the server modules and direct provider calls are blocked.
+Known private values are compared in plaintext, URL-encoded and base64 forms.
+Secretlint also scans source and public artifacts. The Vercel build runs the
+security regression tests and dependency audit, so the checks run for dashboard
+redeployments as well as GitHub CI. The dependency gate blocks all critical findings
+and high findings in the server database dependency tree. Remaining high findings
+in the legacy Expo routing/image build dependencies are reported explicitly and
+require a separate framework update. This release does not claim a clean audit of
+every frontend/build dependency.
 The scanner prints only locations and rule names, never matching secret values.
 It fails if the output directory is absent, empty, or inaccessible.
 
@@ -21,7 +78,7 @@ Git scanning alone misses values injected during builds. Obfuscation, minificati
 an encrypted hosting setting, CORS, and a Referer header do not keep client-side
 credentials private or authenticate a caller. Do not bypass a failed release gate.
 
-## Requirements before restoring paid AI
+## Required invariants for paid AI
 
 - Provider key only in a server-side secret store, isolated by project and environment.
 - Authenticate the owner on every AI request; the public app and a profile ID
@@ -50,9 +107,11 @@ for rotation or delete incident evidence before it has been preserved.
 
 ## Remaining scope
 
-The paused AI integration does not establish comprehensive app authentication.
+The AI integration does not establish comprehensive app authentication.
 Existing history/context endpoints require a separate authorization review in
-the laptop-wide audit. No new AI proxy is deployed by this containment patch.
+the laptop-wide audit. The coaching reader is independent of paid AI. These checks
+verify the reviewed code and deployed artifacts and do not promise future immunity
+from server compromise, dependency compromise, or later changes.
 
 References: [Expo environment variables](https://docs.expo.dev/guides/environment-variables/),
 [OpenRouter support](https://openrouter.ai/support),

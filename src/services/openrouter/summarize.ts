@@ -1,6 +1,5 @@
 import { WorkoutSession } from '@/types/workout';
 import { SummarizedWorkoutHistory } from '@/types/llm';
-import { OPENROUTER_MODELS } from './models';
 import { requestAICompletion } from './request';
 
 export async function summarizeWorkoutHistory(
@@ -85,9 +84,8 @@ ${notesList.length > 0 ? `- User notes excerpts: "${notesList.slice(0, 5).join('
 Write a concise, actionable summary that captures the user's training tendencies and any feedback they've provided.`;
 
   const data = await requestAICompletion({
-    model: OPENROUTER_MODELS.workoutSummary,
-    messages: [{ role: 'user', content: prompt }],
-    max_tokens: 300,
+    operation: 'summary',
+    prompt,
   });
   const summary = data.choices[0]?.message?.content?.trim() || '';
 

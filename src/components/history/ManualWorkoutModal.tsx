@@ -85,7 +85,7 @@ export function ManualWorkoutModal({ visible, onClose }: Props) {
     onClose();
   };
 
-  const handleGenerateMetadata = async () => {
+  const handleGenerateMetadata = async (manual = false) => {
     if (!formData.title.trim() || !formData.description.trim()) {
       setError('Please fill in both title and description');
       return;
@@ -97,7 +97,7 @@ export function ManualWorkoutModal({ visible, onClose }: Props) {
     }
 
     setError(null);
-    if (!AI_FEATURES_AVAILABLE) {
+    if (manual || !AI_FEATURES_AVAILABLE) {
       // Keep manual logging available without inventing an AI calorie estimate.
       setMetadata({
         difficulty: 'intermediate',
@@ -340,13 +340,20 @@ export function ManualWorkoutModal({ visible, onClose }: Props) {
       <View style={styles.buttonContainer}>
         <Button
           title={AI_FEATURES_AVAILABLE ? 'Generate Metadata' : 'Enter workout details'}
-          onPress={handleGenerateMetadata}
+          onPress={() => handleGenerateMetadata()}
           fullWidth
           disabled={
             !formData.title.trim() ||
             !formData.description.trim() ||
             formData.durationMinutes <= 0
           }
+        />
+        <Button
+          title="Enter details manually"
+          variant="secondary"
+          onPress={() => handleGenerateMetadata(true)}
+          fullWidth
+          disabled={!formData.title.trim() || !formData.description.trim() || formData.durationMinutes <= 0}
         />
       </View>
     </ScrollView>

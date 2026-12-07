@@ -1,10 +1,10 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
 import { parseWeightChanges, type WeightChange } from '../src/utils/weightSync';
+import { approvedDevice } from '../server/device-auth';
 
 type Request = { method?: string; headers: Record<string, string | string[] | undefined>; body?: unknown };
 type Response = { setHeader(name: string, value: string): void; status(code: number): Response; json(value: unknown): unknown };
-const cookieName = '__Host-circuit-weight-device';
 
 export default async function weights(req: Request, res: Response) {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -27,21 +27,11 @@ export default async function weights(req: Request, res: Response) {
   }
 
   try {
-    const cookie = String(req.headers.cookie || '').split(';').map(v => v.trim()).find(v => v.startsWith(cookieName+'='));
-    const existing = cookie?.slice(cookieName.length + 1);
-    const secret = existing && /^[a-f0-9]{64}$/.test(existing) ? existing : randomBytes(32).toString('hex');
-    const fingerprint = createHash('sha256').update(`circuit-weights-v1\0${profileId}\0${secret}`).digest('base64url').slice(0, 22);
     const sql = neon(process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL || '');
-    const [device] = await sql`
-      SELECT d.owner_hash FROM circuit_weight_devices d JOIN circuit_app_state a
-      ON d.owner_hash = encode(sha256(convert_to(a.profile->>'id','UTF8')),'hex')
-      WHERE a.singleton AND d.fingerprint=${fingerprint}
-    `;
-    if (!existing || secret !== existing || device) {
-      res.setHeader('Set-Cookie', `${cookieName}=${secret}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Strict`);
-    }
-    if (!device) return res.status(401).json({ error: 'device_approval_required', deviceCode: fingerprint });
-    const canSeed = createHash('sha256').update(profileId).digest('hex') === device.owner_hash;
+    const device = await approvedDevice(String(req.headers.cookie || ''), profileId, sql);
+    if (device.cookie) res.setHeader('Set-Cookie', device.cookie);
+    if (!device.owner) return res.status(401).json({ error: 'device_approval_required', deviceCode: device.code });
+    const canSeed = createHash('sha256').update(profileId).digest('hex') === device.owner;
     if (seeds.length && !canSeed) return res.status(403).json({ error: 'Legacy import is restricted to its original profile' });
 
     const operations = [];
