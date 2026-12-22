@@ -29,7 +29,7 @@ Effective September 14, 2026 and for future programs: Monday strength/calistheni
 
 Circuit is a single-user coaching product. New monthly programming must be grounded in the user's actual completed-workout feedback, not only the written goals.
 
-- Before changing `src/data/programmedWorkouts.ts`, read the latest `Personal/Health/YYYY-MM Circuit Coaching Review.md`, current Circuit training-plan note, and relevant health-log entries from the Obsidian vault.
+- Before changing `src/data/programmedWorkouts.ts`, read the latest `Personal/Health/Fitness/Reviews/YYYY-MM Circuit Coaching Review.md`, current Circuit training plan in `Personal/Health/Fitness/Programs/`, and relevant entries in `Personal/Health/Tracking/Health & Wellness Log.md` from the Obsidian vault.
 - Use the recent workout data to distinguish a program prescription from what happened: preserve strong responses, adjust exercises that were underloaded or ineffective, and account for RPE, completion, equipment, travel, and reported pain.
 - Maintain the existing feedback fields (`rpe`, `notes`, `updatedAt`) and full workout snapshot in history. They are the source material for the next coaching cycle.
 - Treat pain, tendon warning signs, or an injury note as a programming constraint requiring conservative modification; do not diagnose or provide medical treatment advice.
